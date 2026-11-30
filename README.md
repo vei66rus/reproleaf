@@ -1,6 +1,6 @@
 # Reproleaf
 
-[![M8ven Verified](https://m8ven.ai/badge/mcp/vei66rus-reproleaf-1xe04q?variant=verified&v=acdf89194153532e30d0ad18a72082a4)](https://m8ven.ai/mcp/vei66rus-reproleaf-1xe04q?s=readme)
+[![M8ven Verified](https://m8ven.ai/badge/mcp/vei66rus-reproleaf-1xe04q?variant=verified&v=acdf89194153532e30d0ad18a72082a4)](https://m8ven.ai/mcp/vei66rus-reproleaf-1xe04q?s=readme) [![Reproleaf MCP server](https://glama.ai/mcp/servers/vei66rus/reproleaf/badges/score.svg)](https://glama.ai/mcp/servers/vei66rus/reproleaf)
 
 Local-first deterministic technical SEO, GEO (`llms.txt`, AI crawler access), Schema.org JSON-LD, internal PageRank, log analysis, and mobile web verification toolkit built for Node.js (>=22), CI pipelines, coding agents (MCP), Chrome, and VS Code.
 

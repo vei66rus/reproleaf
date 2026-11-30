@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
   "name": "io.github.vei66rus/reproleaf",
-  "description": "Deterministic SEO, GEO, HTML, Schema.org, OpenGraph, AI crawler, and mobile UI verification MCP server.",
+  "description": "Deterministic technical SEO, GEO, llms.txt, JSON-LD, AI crawler, and mobile UI MCP server.",
   "repository": {
     "url": "https://github.com/vei66rus/reproleaf",
     "source": "github"
