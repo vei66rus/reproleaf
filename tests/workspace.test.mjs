@@ -299,7 +299,8 @@ test('Sanitized public sharing, voluntary contribution validation, and activeTab
  const extManifestRaw=await readFile(path.join(root,'integrations/chrome-extension/manifest.json'),'utf8');
  const extManifest=JSON.parse(extManifestRaw);
  assert.equal(extManifest.manifest_version,3);
- assert.deepEqual(extManifest.permissions,['activeTab','scripting']);
+ assert.deepEqual(extManifest.permissions,['activeTab','scripting','sidePanel','storage']);
+ assert.equal(extManifest.side_panel?.default_path,'sidepanel.html');
  assert.equal(extManifest.host_permissions,undefined);
  assert.equal(extManifest.background,undefined);
 });

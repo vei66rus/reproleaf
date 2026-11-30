@@ -22,7 +22,8 @@ const extRoot=fileURLToPath(new URL('../integrations/chrome-extension/',import.m
 test('Chrome MV3 extension manifest enforces activeTab-only permissions, strict CSP and PNG icons',async()=>{
  const manifest=JSON.parse(await readFile(path.join(extRoot,'manifest.json'),'utf8'));
  assert.equal(manifest.manifest_version,3);
- assert.deepEqual(manifest.permissions,['activeTab','scripting']);
+ assert.deepEqual(manifest.permissions,['activeTab','scripting','sidePanel','storage']);
+ assert.equal(manifest.side_panel?.default_path,'sidepanel.html');
  assert.equal(manifest.host_permissions,undefined);
  assert.equal(manifest.background,undefined);
  assert.match(manifest.content_security_policy.extension_pages,/script-src 'self'/);
