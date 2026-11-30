@@ -5,17 +5,21 @@ import {analyzeInternalLinkEquity} from './link-equity.mjs';
 import {auditAiCrawlerAccess} from './ai-crawler-audit.mjs';
 import {auditLlmsTxt} from './llms-txt.mjs';
 import {auditJsonLd} from './schema-audit.mjs';
+import {auditOutboundLinks} from './outlinks-audit.mjs';
 import {version} from './version.mjs';
 
 export const siteAuditSchema=z.object({
  startUrl:z.string().url().max(2048),
  allowNetwork:z.literal(true),
- maxPages:z.number().int().min(1).max(500).default(100),
+ maxPages:z.number().int().min(1).max(25000).default(100),
  maxDepth:z.number().int().min(0).max(10).default(3),
- concurrency:z.number().int().min(1).max(5).default(4),
+ concurrency:z.number().int().min(1).max(12).default(4),
  crawlDelayMs:z.number().int().min(0).max(10000).default(100),
  respectRobots:z.boolean().default(true),
  followSitemaps:z.boolean().default(true),
+ retainHtml:z.boolean().optional(),
+ checkOutlinks:z.boolean().default(false),
+ maxOutlinks:z.number().int().min(1).max(5000).default(200),
  renderJs:z.boolean().default(false),
  maxRenderPages:z.number().int().min(1).max(50).default(10),
  timeoutMs:z.number().int().min(500).max(30000).default(15000),
@@ -36,7 +40,7 @@ function severityRank(severity){
  return 2;
 }
 
-export function buildSiteAuditReport({crawl,robotsTxt='',llmsTxt='',llmsStatus=null,llmsContentType='',homepageHtml=null}){
+export function buildSiteAuditReport({crawl,robotsTxt='',llmsTxt='',llmsStatus=null,llmsContentType='',homepageHtml=null,outlinks=null}){
  const safeCrawl=crawl||{};
  const summary=safeCrawl.summary||{};
  const pages=Array.isArray(safeCrawl.pages)?safeCrawl.pages:[];
@@ -157,6 +161,8 @@ export function buildSiteAuditReport({crawl,robotsTxt='',llmsTxt='',llmsStatus=n
  technicalScore-=Math.min(15,duplicateGroups*4);
  technicalScore-=Math.min(10,(anomaliesSummary.thinContentCount||0)*3);
  technicalScore-=Math.min(10,(linkEquity.summary?.orphanCount||0)*3);
+ const outlinkBroken=(outlinks?.summary?.broken4xxCount||0)+(outlinks?.summary?.networkErrorCount||0)+(outlinks?.summary?.redirectErrorCount||0);
+ technicalScore-=Math.min(10,outlinkBroken*2);
  if((profileSummary.avgTtfbMs||0)>800)technicalScore-=8;
  technicalScore=clampScore(technicalScore);
 
@@ -177,6 +183,7 @@ export function buildSiteAuditReport({crawl,robotsTxt='',llmsTxt='',llmsStatus=n
   ...(safeCrawl.profile?.findings||[]).map(f=>({...f,source:'crawl-profile'})),
   ...(safeCrawl.anomalies?.findings||[]).map(f=>({...f,source:'crawl-anomalies'})),
   ...(safeCrawl.renderDiff?.findings||[]).map(f=>({...f,source:'render-diff'})),
+  ...(outlinks?.findings||[]).map(f=>({...f,source:'outlinks'})),
   ...(aiCrawler.findings||[]).map(f=>({...f,url:f.url||startUrl,source:'ai-crawler'})),
   ...(llmsResult.findings||[]).map(f=>({...f,url:f.url||(origin?`${origin}/llms.txt`:'/llms.txt'),source:'llms-txt'})),
   ...(schemaSummary.findings||[]).map(f=>({...f,source:'json-ld'})),
@@ -202,8 +209,10 @@ export function buildSiteAuditReport({crawl,robotsTxt='',llmsTxt='',llmsStatus=n
 
  return {
   ...safeCrawl,
+  ok:(safeCrawl.ok??true)&&(!outlinks||outlinks.ok),
   pages:enrichedPages,
   linkEquity,
+  ...(outlinks?{outlinks}:{}),
   audit:{
    version,
    origin,
@@ -242,6 +251,7 @@ export function buildSiteAuditReport({crawl,robotsTxt='',llmsTxt='',llmsStatus=n
     topPages:(linkEquity.topByPageRank||[]).slice(0,10),
     orphans:(linkEquity.orphanPages||[]).slice(0,20)
    },
+   ...(outlinks?{outlinks:outlinks.summary}:{}),
    topIssues
   }
  };
@@ -259,6 +269,7 @@ export async function runSiteAudit(rawInput,runtime={}){
   crawlDelayMs:input.crawlDelayMs,
   respectRobots:input.respectRobots,
   followSitemaps:input.followSitemaps,
+  ...(input.retainHtml!==undefined?{retainHtml:input.retainHtml}:{}),
   renderJs:input.renderJs,
   maxRenderPages:input.maxRenderPages,
   timeoutMs:input.timeoutMs,
@@ -294,11 +305,24 @@ export async function runSiteAudit(rawInput,runtime={}){
   llmsTxt=llmsRes.text||'';
  }catch{}
 
+ let outlinks=null;
+ if(input.checkOutlinks){
+  outlinks=await auditOutboundLinks({
+   allowNetwork:true,
+   pages:crawl.pages,
+   maxUniqueUrls:input.maxOutlinks,
+   concurrency:input.concurrency,
+   timeoutMs:Math.min(10000,input.timeoutMs),
+   userAgent:input.userAgent
+  },runtime);
+ }
+
  return buildSiteAuditReport({
   crawl,
   robotsTxt,
   llmsTxt,
   llmsStatus,
-  llmsContentType
+  llmsContentType,
+  outlinks
  });
 }

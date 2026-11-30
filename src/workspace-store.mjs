@@ -12,6 +12,8 @@ export async function openWorkspaceDb(projectDir=process.cwd()){
  db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA foreign_keys = ON;
+  PRAGMA busy_timeout = 5000;
+  PRAGMA synchronous = NORMAL;
   CREATE TABLE IF NOT EXISTS snapshots (
    id INTEGER PRIMARY KEY AUTOINCREMENT,
    origin TEXT NOT NULL,
@@ -40,6 +42,7 @@ export async function openWorkspaceDb(projectDir=process.cwd()){
    outgoing_count INTEGER NOT NULL DEFAULT 0,
    PRIMARY KEY (snapshot_id, url)
   );
+  CREATE INDEX IF NOT EXISTS idx_url_nodes_snapshot_status ON url_nodes(snapshot_id, status);
   CREATE TABLE IF NOT EXISTS link_edges (
    snapshot_id INTEGER NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
    source_url TEXT NOT NULL,
@@ -63,23 +66,220 @@ export async function openWorkspaceDb(projectDir=process.cwd()){
  return {db,dbPath};
 }
 
+const allowedSortColumns=new Map([
+ ['depth','depth'],
+ ['status','status'],
+ ['ttfb_ms','ttfb_ms'],
+ ['word_count','word_count'],
+ ['pagerank','pagerank'],
+ ['url','url']
+]);
+
+function collectSnapshotFindings(crawlReport){
+ const findings=[];
+ for(const f of crawlReport?.profile?.findings||[])findings.push(f);
+ for(const f of crawlReport?.anomalies?.findings||[])findings.push(f);
+ for(const f of crawlReport?.renderDiff?.findings||[])findings.push(f);
+ for(const f of crawlReport?.outlinks?.findings||[])findings.push(f);
+ return findings;
+}
+
+function writePagesAndEdges(db,snapshotId,pages,nodeEquityMap=null){
+ const insertNode=db.prepare('INSERT OR REPLACE INTO url_nodes (snapshot_id, url, final_url, depth, click_depth, status, ttfb_ms, word_count, title, h1, canonical, pagerank, cheirank, incoming_count, outgoing_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+ const insertEdge=db.prepare('INSERT INTO link_edges (snapshot_id, source_url, target_url, anchor, rel, is_internal) VALUES (?, ?, ?, ?, ?, ?)');
+ let insertedPages=0;
+ let insertedEdges=0;
+ for(const page of pages){
+  const eq=nodeEquityMap?nodeEquityMap.get(page.url):null;
+  insertNode.run(
+   snapshotId,
+   String(page.url||''),
+   String(page.finalUrl||page.url||''),
+   Number(page.depth??0),
+   eq&&eq.clickDepth!==null&&eq.clickDepth!==undefined?Number(eq.clickDepth):null,
+   Number(page.status??0),
+   Number(page.ttfbMs??0),
+   Number(page.wordCount??0),
+   String(page.title||''),
+   Array.isArray(page.h1)?String(page.h1[0]||''):String(page.h1||''),
+   String(page.canonical||''),
+   Number(eq?.pageRank??0),
+   Number(eq?.cheiRank??0),
+   Number(eq?.inDegree??0),
+   Number(eq?.outDegree??(Array.isArray(page.internalLinks)?page.internalLinks.length:0))
+  );
+  insertedPages+=1;
+  for(const link of page.internalLinks||[]){
+   insertEdge.run(snapshotId,String(page.url||''),String(link.url||''),String(link.anchor||''),String(link.rel||''),1);
+   insertedEdges+=1;
+  }
+  for(const ext of page.externalLinks||[]){
+   insertEdge.run(snapshotId,String(page.url||''),String(ext.url||''),String(ext.anchor||''),String(ext.rel||''),0);
+   insertedEdges+=1;
+  }
+ }
+ return {insertedPages,insertedEdges};
+}
+
+function mapUrlNodeRow(n){
+ return {
+  url:n.url,
+  finalUrl:n.final_url,
+  depth:n.depth,
+  clickDepth:n.click_depth,
+  status:n.status,
+  ttfbMs:n.ttfb_ms,
+  wordCount:n.word_count,
+  title:n.title,
+  h1:n.h1?[n.h1]:[],
+  canonical:n.canonical,
+  pageRank:n.pagerank,
+  cheiRank:n.cheirank,
+  incomingCount:n.incoming_count,
+  outgoingCount:n.outgoing_count
+ };
+}
+
+export function beginCrawlSnapshot(db,{origin='',startUrl='',createdAt=new Date().toISOString()}={}){
+ const snapRes=db.prepare('INSERT INTO snapshots (origin, start_url, created_at, crawled_pages, errors, warnings, summary_json) VALUES (?, ?, ?, 0, 0, 0, ?)').run(
+  String(origin||''),
+  String(startUrl||''),
+  String(createdAt),
+  '{}'
+ );
+ return {snapshotId:Number(snapRes.lastInsertRowid),createdAt};
+}
+
+export function appendCrawlPages(db,snapshotId,pages){
+ if(!Array.isArray(pages)||pages.length===0){
+  return {insertedPages:0,insertedEdges:0};
+ }
+ const numericId=Number(snapshotId);
+ db.exec('BEGIN');
+ try{
+  const result=writePagesAndEdges(db,numericId,pages);
+  db.exec('COMMIT');
+  return result;
+ }catch(err){
+  db.exec('ROLLBACK');
+  throw err;
+ }
+}
+
+export function finalizeCrawlSnapshot(db,snapshotId,{crawlReport={},linkEquity=null}={}){
+ const numericId=Number(snapshotId);
+ const snap=db.prepare('SELECT id, start_url FROM snapshots WHERE id = ?').get(numericId);
+ if(!snap){
+  throw Error(`Snapshot #${numericId} not found.`);
+ }
+ const summary=crawlReport.summary||{};
+ const startUrl=String(summary.startUrl||snap.start_url||'');
+ const findings=collectSnapshotFindings(crawlReport);
+ const errorCount=findings.filter(f=>f.severity==='error').length;
+ const warningCount=findings.filter(f=>f.severity==='warning').length;
+ const summaryPayload={
+  summary,
+  profile:crawlReport.profile?.summary||{},
+  anomalies:crawlReport.anomalies?.summary||{},
+  linkEquity:linkEquity?.summary||{},
+  ...(crawlReport.outlinks?{outlinks:crawlReport.outlinks.summary||{}}:{})
+ };
+
+ db.exec('BEGIN');
+ try{
+  if(Array.isArray(linkEquity?.nodes)&&linkEquity.nodes.length>0){
+   const updateNode=db.prepare('UPDATE url_nodes SET click_depth = ?, pagerank = ?, cheirank = ?, incoming_count = ?, outgoing_count = ? WHERE snapshot_id = ? AND url = ?');
+   for(const node of linkEquity.nodes){
+    updateNode.run(
+     node.clickDepth!==null&&node.clickDepth!==undefined?Number(node.clickDepth):null,
+     Number(node.pageRank??0),
+     Number(node.cheiRank??0),
+     Number(node.inDegree??0),
+     Number(node.outDegree??0),
+     numericId,
+     String(node.url||'')
+    );
+   }
+  }
+  db.prepare('DELETE FROM findings WHERE snapshot_id = ?').run(numericId);
+  const insertFinding=db.prepare('INSERT INTO findings (snapshot_id, code, severity, url, message, status) VALUES (?, ?, ?, ?, ?, ?)');
+  for(const f of findings){
+   const targetUrl=f.url||(Array.isArray(f.urls)?String(f.urls[0]||''):startUrl);
+   insertFinding.run(numericId,String(f.code||'UNKNOWN'),String(f.severity||'info'),String(targetUrl),String(f.message||''),'open');
+  }
+  const countRow=db.prepare('SELECT COUNT(*) AS cnt FROM url_nodes WHERE snapshot_id = ?').get(numericId);
+  const crawledPages=Number(countRow?.cnt??0)||(Array.isArray(crawlReport.pages)?crawlReport.pages.length:0);
+  db.prepare('UPDATE snapshots SET crawled_pages = ?, errors = ?, warnings = ?, summary_json = ? WHERE id = ?').run(
+   crawledPages,
+   errorCount,
+   warningCount,
+   JSON.stringify(summaryPayload),
+   numericId
+  );
+  db.exec('COMMIT');
+  return {snapshotId:numericId,crawledPages,findingCount:findings.length};
+ }catch(err){
+  db.exec('ROLLBACK');
+  throw err;
+ }
+}
+
+export function querySnapshotPages(db,snapshotId,{limit=100,offset=0,statusBucket='all',search='',sortBy='depth',sortDir='asc'}={}){
+ const numericId=Number(snapshotId);
+ const safeLimit=Math.min(1000,Math.max(1,Math.trunc(Number(limit)||100)));
+ const safeOffset=Math.max(0,Math.trunc(Number(offset)||0));
+ const orderCol=allowedSortColumns.get(String(sortBy||'depth'))||'depth';
+ const orderDir=String(sortDir||'asc').toLowerCase()==='desc'?'DESC':'ASC';
+ const where=['snapshot_id = ?'];
+ const params=[numericId];
+
+ if(statusBucket==='2xx'){
+  where.push('status >= 200 AND status < 300');
+ }else if(statusBucket==='3xx'){
+  where.push('status >= 300 AND status < 400');
+ }else if(statusBucket==='4xx'){
+  where.push('status >= 400 AND status < 500');
+ }else if(statusBucket==='5xx'){
+  where.push('status >= 500');
+ }else if(statusBucket==='error'){
+  where.push('status >= 400');
+ }else if(statusBucket==='thin'){
+  where.push('status >= 200 AND status < 300 AND word_count < 150');
+ }
+
+ const trimmedSearch=String(search||'').trim().toLowerCase();
+ if(trimmedSearch){
+  const escaped=trimmedSearch.replace(/[\\%_]/g,ch=>`\\${ch}`);
+  const pattern=`%${escaped}%`;
+  where.push("(LOWER(url) LIKE ? ESCAPE '\\' OR LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(h1) LIKE ? ESCAPE '\\')");
+  params.push(pattern,pattern,pattern);
+ }
+
+ const whereSql=where.join(' AND ');
+ const totalRow=db.prepare(`SELECT COUNT(*) AS cnt FROM url_nodes WHERE ${whereSql}`).get(...params);
+ const total=Number(totalRow?.cnt??0);
+ const rows=db.prepare(`SELECT * FROM url_nodes WHERE ${whereSql} ORDER BY ${orderCol} ${orderDir}, url ASC LIMIT ? OFFSET ?`).all(...params,safeLimit,safeOffset);
+
+ return {
+  total,
+  limit:safeLimit,
+  offset:safeOffset,
+  pages:rows.map(mapUrlNodeRow)
+ };
+}
+
 export function saveCrawlSnapshot(db,crawlReport,linkEquity=null,{createdAt=new Date().toISOString()}={}){
  const summary=crawlReport.summary||{};
  const origin=String(summary.origin||'');
  const startUrl=String(summary.startUrl||'');
  const pages=Array.isArray(crawlReport.pages)?crawlReport.pages:[];
- const findings=[];
- for(const f of crawlReport.profile?.findings||[])findings.push(f);
- for(const f of crawlReport.anomalies?.findings||[])findings.push(f);
- for(const f of crawlReport.renderDiff?.findings||[])findings.push(f);
+ const findings=collectSnapshotFindings(crawlReport);
 
  const errorCount=findings.filter(f=>f.severity==='error').length;
  const warningCount=findings.filter(f=>f.severity==='warning').length;
  const nodeEquityMap=new Map((linkEquity?.nodes||[]).map(n=>[n.url,n]));
 
  const insertSnap=db.prepare('INSERT INTO snapshots (origin, start_url, created_at, crawled_pages, errors, warnings, summary_json) VALUES (?, ?, ?, ?, ?, ?, ?)');
- const insertNode=db.prepare('INSERT INTO url_nodes (snapshot_id, url, final_url, depth, click_depth, status, ttfb_ms, word_count, title, h1, canonical, pagerank, cheirank, incoming_count, outgoing_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
- const insertEdge=db.prepare('INSERT INTO link_edges (snapshot_id, source_url, target_url, anchor, rel, is_internal) VALUES (?, ?, ?, ?, ?, ?)');
  const insertFinding=db.prepare('INSERT INTO findings (snapshot_id, code, severity, url, message, status) VALUES (?, ?, ?, ?, ?, ?)');
 
  db.exec('BEGIN');
@@ -91,37 +291,11 @@ export function saveCrawlSnapshot(db,crawlReport,linkEquity=null,{createdAt=new 
    pages.length,
    errorCount,
    warningCount,
-   JSON.stringify({summary,profile:crawlReport.profile?.summary||{},anomalies:crawlReport.anomalies?.summary||{},linkEquity:linkEquity?.summary||{}})
+   JSON.stringify({summary,profile:crawlReport.profile?.summary||{},anomalies:crawlReport.anomalies?.summary||{},linkEquity:linkEquity?.summary||{},...(crawlReport.outlinks?{outlinks:crawlReport.outlinks.summary||{}}:{})})
   );
   const snapshotId=Number(snapRes.lastInsertRowid);
 
-  for(const page of pages){
-   const eq=nodeEquityMap.get(page.url);
-   insertNode.run(
-    snapshotId,
-    String(page.url||''),
-    String(page.finalUrl||page.url||''),
-    Number(page.depth??0),
-    eq&&eq.clickDepth!==null?Number(eq.clickDepth):null,
-    Number(page.status??0),
-    Number(page.ttfbMs??0),
-    Number(page.wordCount??0),
-    String(page.title||''),
-    Array.isArray(page.h1)?String(page.h1[0]||''):String(page.h1||''),
-    String(page.canonical||''),
-    Number(eq?.pageRank??0),
-    Number(eq?.cheiRank??0),
-    Number(eq?.inDegree??0),
-    Number(eq?.outDegree??(Array.isArray(page.internalLinks)?page.internalLinks.length:0))
-   );
-
-   for(const link of page.internalLinks||[]){
-    insertEdge.run(snapshotId,String(page.url||''),String(link.url||''),String(link.anchor||''),String(link.rel||''),1);
-   }
-   for(const ext of page.externalLinks||[]){
-    insertEdge.run(snapshotId,String(page.url||''),String(ext.url||''),String(ext.anchor||''),String(ext.rel||''),0);
-   }
-  }
+  writePagesAndEdges(db,snapshotId,pages,nodeEquityMap);
 
   for(const f of findings){
    const targetUrl=f.url||(Array.isArray(f.urls)?String(f.urls[0]||''):startUrl);
@@ -149,22 +323,7 @@ export function getSnapshot(db,snapshotId){
  return {
   ...snap,
   summary:JSON.parse(snap.summary_json),
-  pages:nodes.map(n=>({
-   url:n.url,
-   finalUrl:n.final_url,
-   depth:n.depth,
-   clickDepth:n.click_depth,
-   status:n.status,
-   ttfbMs:n.ttfb_ms,
-   wordCount:n.word_count,
-   title:n.title,
-   h1:n.h1?[n.h1]:[],
-   canonical:n.canonical,
-   pageRank:n.pagerank,
-   cheiRank:n.cheirank,
-   incomingCount:n.incoming_count,
-   outgoingCount:n.outgoing_count
-  })),
+  pages:nodes.map(mapUrlNodeRow),
   edges,
   findings
  };

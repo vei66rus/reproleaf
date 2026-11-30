@@ -11,7 +11,8 @@ Online browser tools and GEO leaderboard (runs offline inside your browser tab, 
 Run a complete technical SEO + GEO audit on any public site from your terminal (no signup or API keys required):
 
 ```sh
-npx -y reproleaf audit https://example.com --allow-network --output report.html
+npx -y reproleaf audit https://example.com --allow-network --check-outlinks --output report.html
+npx -y reproleaf outlinks https://example.com --allow-network --output outlinks.json
 npx -y reproleaf --help
 ```
 
@@ -32,8 +33,8 @@ Public read-only hosted MCP gateway (no installation required): `https://evolkov
 
 ## What One Command Audits (`reproleaf audit`)
 
-- **Technical Crawl & Hygiene:** HTTP 2xx/3xx/4xx/5xx status codes, TTFB latency, redirect chains, canonical mismatches, missing or duplicate Titles / H1s / descriptions, thin content, and soft-404s.
-- **Internal Link Graph & PageRank:** Computes internal PageRank, CheiRank, click depth, and orphan pages with 0 internal inlinks (`--save` persists snapshots to local `.reproleaf/workspace.sqlite`).
+- **Technical Crawl & Hygiene:** HTTP 2xx/3xx/4xx/5xx status codes, TTFB latency, redirect chains, canonical mismatches, missing or duplicate Titles / H1s / descriptions, thin content, soft-404s, and broken outbound link checks (`--check-outlinks` or `reproleaf outlinks`).
+- **Internal Link Graph & PageRank:** Computes internal PageRank, CheiRank, click depth, and orphan pages with 0 internal inlinks (`--save` streams up to 25,000 URLs into local `.reproleaf/workspace.sqlite` WAL).
 - **AI Search & GEO Readiness:** Evaluates `robots.txt` rules separately for AI search bots (`OAI-SearchBot`, `PerplexityBot`, `ClaudeBot`) vs training crawlers (`GPTBot`, `CCBot`), audits `/llms.txt` (rejecting SPA HTML fallbacks), inspects homepage non-JS word count, and validates Schema.org JSON-LD.
 - **Interactive HTML / CSV / SARIF Output:** Generates a standalone searchable, sortable HTML report with filter tabs, CSV download (formula-injection safe), or GitHub Code Scanning SARIF.
 
@@ -41,7 +42,8 @@ Public read-only hosted MCP gateway (no installation required): `https://evolkov
 
 | Capability | Reproleaf (MIT / Free) | Screaming Frog (Free) | Screaming Frog / Sitebulb (Paid) |
 | --- | --- | --- | --- |
-| Technical crawl, status, metadata, canonicals | Yes (up to 500 URLs) | Up to 500 URLs | Unlimited |
+| Technical crawl, status, metadata, canonicals | Up to 25,000 URLs (local SQLite WAL) | Up to 500 URLs | Unlimited |
+| Broken outbound link checker | Built-in (`HEAD` + `GET`, rate-limited) | Built-in | Built-in |
 | Internal PageRank & orphan detection | Built-in | Post-crawl (Paid only) | Built-in |
 | GEO: `llms.txt`, AI crawler split & non-JS check | Built-in | Partial custom extraction | Limited |
 | Local MCP Server (Claude / Cursor / Codex) | Built-in (`46+` tools) | No | No |

@@ -24,6 +24,7 @@ function collectAllFindings(crawl){
  for(const f of crawl.profile?.findings||[])findings.push({...f,source:'profile'});
  for(const f of crawl.anomalies?.findings||[])findings.push({...f,source:'anomalies'});
  for(const f of crawl.renderDiff?.findings||[])findings.push({...f,source:'renderDiff'});
+ for(const f of crawl.outlinks?.findings||[])findings.push({...f,source:'outlinks'});
  return findings;
 }
 
@@ -89,6 +90,11 @@ export function exportCrawlHtml(crawl){
   ['Duplicate groups',(anomaliesSummary.duplicateTitleGroups??0)+(anomaliesSummary.duplicateDescriptionGroups??0)+(anomaliesSummary.duplicateH1Groups??0)]
  ];
 
+ if(crawl.outlinks?.summary){
+  const outBroken=(crawl.outlinks.summary.broken4xxCount??0)+(crawl.outlinks.summary.networkErrorCount??0)+(crawl.outlinks.summary.redirectErrorCount??0);
+  kpis.push(['Broken outbound links',outBroken]);
+ }
+
  if(audit?.scores){
   kpis.unshift(
    ['Overall Score',`${audit.scores.overall}/100`],
@@ -134,6 +140,22 @@ ${topPrRows?`<h3>Top Pages by Internal PageRank</h3><table><thead><tr><th>URL</t
 `;
  }
 
+ let outlinksSectionHtml='';
+ const brokenOutlinks=crawl.outlinks?.brokenLinks||[];
+ if(brokenOutlinks.length>0){
+  const outRows=brokenOutlinks.map(item=>{
+   const href=safeHttpHref(item.url);
+   const urlCell=href?`<a href="${escapeHtml(href)}">${escapeHtml(item.url)}</a>`:escapeHtml(item.url);
+   const donorList=(item.sources||[]).slice(0,3).map(s=>escapeHtml(typeof s==='string'?s:(s.fromUrl||''))).filter(Boolean).join('<br>');
+   const extra=(item.sourceCount||item.sources?.length||0)>3?` (+${escapeHtml((item.sourceCount||item.sources.length)-3)} more)`:'';
+   return `<tr><td>${escapeHtml(item.status||'-')}</td><td><code>${escapeHtml(item.category||'')}</code></td><td>${urlCell}</td><td>${donorList||'Direct URL'}${extra}</td></tr>`;
+  }).join('');
+  outlinksSectionHtml=`
+<h2>Broken Outbound Links (${brokenOutlinks.length})</h2>
+<table><thead><tr><th>Status</th><th>Category</th><th>Target URL</th><th>Sources</th></tr></thead><tbody>${outRows}</tbody></table>
+`;
+ }
+
  return `<!doctype html>
 <html lang="en">
 <head>
@@ -171,6 +193,7 @@ th[data-sort-col]{cursor:pointer;user-select:none}
 <p>Target: <strong>${escapeHtml(summary.startUrl||summary.origin||'Unknown')}</strong></p>
 <div class="kpis">${kpis.map(([label,val])=>`<div class="kpi"><span class="kpi-label">${escapeHtml(label)}</span><div class="kpi-value">${escapeHtml(val)}</div></div>`).join('')}</div>
 ${auditSectionHtml}
+${outlinksSectionHtml}
 <h2>Findings (${findings.length})</h2>
 <div class="filters">
 <button type="button" data-filter="all" aria-pressed="true">All (${findings.length})</button>

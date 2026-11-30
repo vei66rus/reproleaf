@@ -4,7 +4,7 @@ import {catalog,getCase} from './catalog.mjs';
 import {version} from './version.mjs';
 const [rawCommand='help',...rawArgs]=process.argv.slice(2);
 const command=(rawCommand==='--help'||rawCommand==='-h')?'help':((rawCommand==='--version'||rawCommand==='-v')?'version':rawCommand);
-const args=rawCommand.startsWith('-')?rawArgs:rawArgs;
+const args=rawArgs;
 async function readMetadata(file){
  const {open}=await import('node:fs/promises');const handle=await open(file,'r');
  try{
@@ -16,19 +16,21 @@ async function readMetadata(file){
  }finally{await handle.close();}
 }
 try{
- const {values,positionals}=parseArgs({args,allowPositionals:true,options:{help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},case:{type:'string'},all:{type:'boolean'},variant:{type:'string',default:'both'},output:{type:'string'},port:{type:'string',default:'4179'},adapter:{type:'string'},'allow-network':{type:'boolean'},'allow-browser':{type:'boolean'},packet:{type:'string'},report:{type:'string'},file:{type:'string'},url:{type:'string'},inventory:{type:'string'},skill:{type:'string'},dest:{type:'string'},stack:{type:'string'},'render-mode':{type:'string'},symptom:{type:'string'},category:{type:'string'},package:{type:'string'},context:{type:'string'},application:{type:'string'},'target-url':{type:'string'},before:{type:'string'},after:{type:'string'},method:{type:'string'},locale:{type:'string',default:'en'},queries:{type:'string'},result:{type:'string'},model:{type:'string'},endpoint:{type:'string',default:'http://127.0.0.1:11434'},'max-tokens':{type:'string',default:'2048'},robots:{type:'string'},sitemap:{type:'string'},'site-url':{type:'string'},pages:{type:'string'},glossary:{type:'string'},dir:{type:'string'},format:{type:'string',default:'json'},preset:{type:'string',default:'saas'},'max-pages':{type:'string',default:'50'},'max-depth':{type:'string',default:'3'},'max-bytes':{type:'string',default:'2097152'},'crawl-delay':{type:'string',default:'100'},concurrency:{type:'string',default:'3'},'no-robots':{type:'boolean'},'no-sitemap':{type:'boolean'},'render-js':{type:'boolean'},'max-render-pages':{type:'string',default:'25'},save:{type:'boolean'},id:{type:'string'},status:{type:'string'},origin:{type:'string'},routes:{type:'string'},crawled:{type:'string'},provider:{type:'string',default:'google'},mode:{type:'string',default:'questions'},seed:{type:'string'},strategy:{type:'string',default:'mobile'},domain:{type:'string'},location:{type:'string',default:'2840'},action:{type:'string',default:'volumes'},'api-key':{type:'string'},'dom-file':{type:'string'},'min-overlap':{type:'string',default:'3'},'max-urls':{type:'string',default:'50000'}}});
+ const {values,positionals}=parseArgs({args,allowPositionals:true,options:{help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},case:{type:'string'},all:{type:'boolean'},variant:{type:'string',default:'both'},output:{type:'string'},port:{type:'string',default:'4179'},adapter:{type:'string'},'allow-network':{type:'boolean'},'allow-browser':{type:'boolean'},packet:{type:'string'},report:{type:'string'},file:{type:'string'},url:{type:'string'},inventory:{type:'string'},skill:{type:'string'},dest:{type:'string'},stack:{type:'string'},'render-mode':{type:'string'},symptom:{type:'string'},category:{type:'string'},package:{type:'string'},context:{type:'string'},application:{type:'string'},'target-url':{type:'string'},before:{type:'string'},after:{type:'string'},method:{type:'string'},locale:{type:'string',default:'en'},queries:{type:'string'},result:{type:'string'},model:{type:'string'},endpoint:{type:'string',default:'http://127.0.0.1:11434'},'max-tokens':{type:'string',default:'2048'},robots:{type:'string'},sitemap:{type:'string'},'site-url':{type:'string'},pages:{type:'string'},glossary:{type:'string'},dir:{type:'string'},format:{type:'string',default:'json'},preset:{type:'string',default:'saas'},'max-pages':{type:'string',default:'50'},'max-depth':{type:'string',default:'3'},'max-bytes':{type:'string',default:'2097152'},'crawl-delay':{type:'string',default:'100'},concurrency:{type:'string',default:'3'},'no-robots':{type:'boolean'},'no-sitemap':{type:'boolean'},'no-retain-html':{type:'boolean'},'check-outlinks':{type:'boolean'},'max-outlinks':{type:'string',default:'200'},'per-host-delay':{type:'string',default:'300'},'render-js':{type:'boolean'},'max-render-pages':{type:'string',default:'25'},save:{type:'boolean'},id:{type:'string'},status:{type:'string'},origin:{type:'string'},routes:{type:'string'},crawled:{type:'string'},provider:{type:'string',default:'google'},mode:{type:'string',default:'questions'},seed:{type:'string'},strategy:{type:'string',default:'mobile'},domain:{type:'string'},location:{type:'string',default:'2840'},action:{type:'string',default:'volumes'},'api-key':{type:'string'},'dom-file':{type:'string'},'min-overlap':{type:'string',default:'3'},'max-urls':{type:'string',default:'50000'}}});
  if(values.version||command==='version'){console.log(`reproleaf ${version}`);process.exit(0);}
  if(values.help||command==='help'){
   console.log([
    `Reproleaf ${version} — Local-first Technical SEO, GEO & MCP Toolkit`,
    '',
    'Quickstart:',
-   '  npx reproleaf audit <url> --allow-network [--max-pages 100] [--output report.html] [--save]',
+   '  npx reproleaf audit <url> --allow-network [--max-pages 100] [--check-outlinks] [--output report.html] [--save]',
+   '  npx reproleaf outlinks <url> --allow-network [--max-outlinks 200] [--output outlinks.json]',
    '  npx reproleaf --version | --help',
    '  npx -y reproleaf-mcp',
    '',
    'Crawling, Monitoring & Workspace:',
-   '  npx reproleaf crawl <url> --allow-network [--max-pages 50] [--render-js] [--save] [--format json|html|csv|jsonl|sarif|inventory] [--output <file>]',
+   '  npx reproleaf crawl <url> --allow-network [--max-pages 50] [--no-retain-html] [--render-js] [--save] [--format json|html|csv|jsonl|sarif|inventory] [--output <file>]',
+   '  npx reproleaf outlinks <url> --allow-network | --file <crawl.json> --allow-network [--max-outlinks 200] [--per-host-delay 300]',
    '  npx reproleaf report --file <crawl.json> [--format html|csv|jsonl|sarif|inventory] [--output <file>]',
    '  npx reproleaf pagerank --file <crawl.json>',
    '  npx reproleaf workspace list | show --id <id> | save --file <crawl.json> | task --id <id> --status <status>',
@@ -486,28 +488,41 @@ try{
  }
  else if(command==='audit'){
   const targetUrl=positionals[0]||values.url;
-  if(!targetUrl)throw Error('Use audit <url> --allow-network [--max-pages 100] [--max-depth 3] [--concurrency 4] [--render-js] [--save] [--format html|json|csv|sarif] [--output <file>]');
+  if(!targetUrl)throw Error('Use audit <url> --allow-network [--max-pages 100] [--max-depth 3] [--concurrency 4] [--check-outlinks] [--max-outlinks 200] [--no-retain-html] [--render-js] [--save] [--format html|json|csv|sarif] [--output <file>]');
   if(!values['allow-network'])throw Error('Site audit requires explicit --allow-network flag.');
   const hasFlag=flag=>process.argv.some(a=>a===flag||a.startsWith(`${flag}=`));
   const {runSiteAudit}=await import('./site-audit.mjs');
-  const result=await runSiteAudit({
-   startUrl:targetUrl,
-   allowNetwork:true,
-   maxPages:hasFlag('--max-pages')?Number(values['max-pages']):100,
-   maxDepth:Number(values['max-depth']),
-   concurrency:hasFlag('--concurrency')?Number(values.concurrency):4,
-   crawlDelayMs:Number(values['crawl-delay']),
-   respectRobots:!values['no-robots'],
-   followSitemaps:!values['no-sitemap'],
-   renderJs:Boolean(values['render-js']),
-   maxRenderPages:hasFlag('--max-render-pages')?Number(values['max-render-pages']):10
-  });
-  if(values.save&&Array.isArray(result.pages)&&result.pages.length>0){
-   const {openWorkspaceDb,saveCrawlSnapshot}=await import('./workspace-store.mjs');
-   const {db,dbPath}=await openWorkspaceDb(values.dir||process.cwd());
-   try{
-    result.savedSnapshot={...saveCrawlSnapshot(db,result,result.linkEquity),dbPath};
-   }finally{db.close();}
+  let workspaceHandle=null;
+  if(values.save){
+   const {openWorkspaceDb}=await import('./workspace-store.mjs');
+   workspaceHandle=await openWorkspaceDb(values.dir||process.cwd());
+  }
+  let result;
+  try{
+   result=await runSiteAudit({
+    startUrl:targetUrl,
+    allowNetwork:true,
+    maxPages:hasFlag('--max-pages')?Number(values['max-pages']):100,
+    maxDepth:Number(values['max-depth']),
+    concurrency:hasFlag('--concurrency')?Number(values.concurrency):4,
+    crawlDelayMs:Number(values['crawl-delay']),
+    respectRobots:!values['no-robots'],
+    followSitemaps:!values['no-sitemap'],
+    ...(values['no-retain-html']?{retainHtml:false}:{}),
+    checkOutlinks:Boolean(values['check-outlinks']),
+    maxOutlinks:Number(values['max-outlinks']),
+    renderJs:Boolean(values['render-js']),
+    maxRenderPages:hasFlag('--max-render-pages')?Number(values['max-render-pages']):10
+   },workspaceHandle?{streamDb:workspaceHandle.db}:{});
+   if(workspaceHandle&&((Array.isArray(result.pages)&&result.pages.length>0)||result.streamedSnapshot)){
+    const {finalizeCrawlSnapshot,saveCrawlSnapshot}=await import('./workspace-store.mjs');
+    const saved=result.streamedSnapshot
+     ?finalizeCrawlSnapshot(workspaceHandle.db,result.streamedSnapshot.snapshotId,{crawlReport:result,linkEquity:result.linkEquity})
+     :saveCrawlSnapshot(workspaceHandle.db,result,result.linkEquity);
+    result.savedSnapshot={...saved,dbPath:workspaceHandle.dbPath};
+   }
+  }finally{
+   workspaceHandle?.db?.close();
   }
   const inferFormat=(filePath)=>{
    const lower=String(filePath||'').toLowerCase();
@@ -535,6 +550,7 @@ try{
     llmsTxt:result.audit?.geo?.llmsTxt,
     aiSearchBotsBlocked:result.audit?.geo?.aiCrawler?.blockedSearchBots||[],
     orphanCount:result.audit?.linkEquity?.summary?.orphanCount??0,
+    ...(result.outlinks?{brokenOutlinksCount:(result.outlinks.summary?.broken4xxCount??0)+(result.outlinks.summary?.networkErrorCount??0)+(result.outlinks.summary?.redirectErrorCount??0)}:{}),
     topIssuesCount:result.audit?.topIssues?.length??0,
     topIssues:(result.audit?.topIssues||[]).slice(0,10),
     output:values.output,
@@ -548,31 +564,42 @@ try{
  }
  else if(command==='crawl'){
   const targetUrl=positionals[0]||values.url;
-  if(!targetUrl)throw Error('Use crawl <url> --allow-network [--max-pages 50] [--max-depth 3] [--concurrency 3] [--render-js] [--format json|html|csv|jsonl|sarif|inventory] [--output <file>]');
+  if(!targetUrl)throw Error('Use crawl <url> --allow-network [--max-pages 50] [--max-depth 3] [--concurrency 3] [--no-retain-html] [--render-js] [--format json|html|csv|jsonl|sarif|inventory] [--output <file>]');
   if(!values['allow-network'])throw Error('Live crawl requires explicit --allow-network flag.');
   const {crawlSite}=await import('./live-crawler.mjs');
-  const result=await crawlSite({
-   startUrl:targetUrl,
-   allowNetwork:true,
-   maxPages:Number(values['max-pages']),
-   maxDepth:Number(values['max-depth']),
-   maxBytesPerPage:Number(values['max-bytes']),
-   concurrency:Number(values.concurrency),
-   crawlDelayMs:Number(values['crawl-delay']),
-   respectRobots:!values['no-robots'],
-   followSitemaps:!values['no-sitemap'],
-   renderJs:Boolean(values['render-js']),
-   maxRenderPages:Number(values['max-render-pages'])
-  });
-  if(values.save&&Array.isArray(result.pages)&&result.pages.length>0){
-   const {analyzeInternalLinkEquity}=await import('./link-equity.mjs');
-   const {openWorkspaceDb,saveCrawlSnapshot}=await import('./workspace-store.mjs');
-   const equity=analyzeInternalLinkEquity({startUrl:result.summary.startUrl,pages:result.pages});
-   result.linkEquity=equity;
-   const {db,dbPath}=await openWorkspaceDb(values.dir||process.cwd());
-   try{
-    result.savedSnapshot={...saveCrawlSnapshot(db,result,equity),dbPath};
-   }finally{db.close();}
+  let workspaceHandle=null;
+  if(values.save){
+   const {openWorkspaceDb}=await import('./workspace-store.mjs');
+   workspaceHandle=await openWorkspaceDb(values.dir||process.cwd());
+  }
+  let result;
+  try{
+   result=await crawlSite({
+    startUrl:targetUrl,
+    allowNetwork:true,
+    maxPages:Number(values['max-pages']),
+    maxDepth:Number(values['max-depth']),
+    maxBytesPerPage:Number(values['max-bytes']),
+    concurrency:Number(values.concurrency),
+    crawlDelayMs:Number(values['crawl-delay']),
+    respectRobots:!values['no-robots'],
+    followSitemaps:!values['no-sitemap'],
+    ...(values['no-retain-html']?{retainHtml:false}:{}),
+    renderJs:Boolean(values['render-js']),
+    maxRenderPages:Number(values['max-render-pages'])
+   },workspaceHandle?{streamDb:workspaceHandle.db}:{});
+   if(workspaceHandle&&((Array.isArray(result.pages)&&result.pages.length>0)||result.streamedSnapshot)){
+    const {analyzeInternalLinkEquity}=await import('./link-equity.mjs');
+    const {finalizeCrawlSnapshot,saveCrawlSnapshot}=await import('./workspace-store.mjs');
+    const equity=result.pages.length>0?analyzeInternalLinkEquity({startUrl:result.summary.startUrl,pages:result.pages}):null;
+    if(equity)result.linkEquity=equity;
+    const saved=result.streamedSnapshot
+     ?finalizeCrawlSnapshot(workspaceHandle.db,result.streamedSnapshot.snapshotId,{crawlReport:result,linkEquity:equity})
+     :saveCrawlSnapshot(workspaceHandle.db,result,equity);
+    result.savedSnapshot={...saved,dbPath:workspaceHandle.dbPath};
+   }
+  }finally{
+   workspaceHandle?.db?.close();
   }
   let payload;
   if(values.format==='inventory'){
@@ -590,6 +617,53 @@ try{
   }
   console.log(payload);
   if(!result.ok)process.exitCode=1;
+ }
+ else if(command==='outlinks'){
+  const targetUrl=positionals[0]||values.url;
+  if(!values.file&&!targetUrl)throw Error('Use outlinks <url> --allow-network [--max-outlinks 200] | outlinks --file <crawl.json> --allow-network [--output <file>]');
+  if(!values['allow-network'])throw Error('Outlinks audit requires explicit --allow-network flag.');
+  const hasFlag=flag=>process.argv.some(a=>a===flag||a.startsWith(`${flag}=`));
+  const {auditOutboundLinks}=await import('./outlinks-audit.mjs');
+  let pages;
+  let crawlSummary=null;
+  if(values.file){
+   const {readFile}=await import('node:fs/promises');
+   const bytes=await readFile(values.file);
+   if(bytes.length>52428800)throw Error('Crawl JSON exceeds 50 MiB');
+   const crawlData=JSON.parse(bytes.toString('utf8'));
+   pages=crawlData.pages||[];
+   crawlSummary=crawlData.summary||null;
+  }else{
+   const {crawlSite}=await import('./live-crawler.mjs');
+   const crawl=await crawlSite({
+    startUrl:targetUrl,
+    allowNetwork:true,
+    maxPages:Number(values['max-pages']),
+    maxDepth:Number(values['max-depth']),
+    concurrency:Number(values.concurrency),
+    crawlDelayMs:Number(values['crawl-delay']),
+    respectRobots:!values['no-robots'],
+    followSitemaps:!values['no-sitemap'],
+    retainHtml:false
+   });
+   pages=crawl.pages||[];
+   crawlSummary=crawl.summary||null;
+  }
+  const outlinksResult=await auditOutboundLinks({
+   allowNetwork:true,
+   pages,
+   maxUniqueUrls:Number(values['max-outlinks']),
+   concurrency:hasFlag('--concurrency')?Number(values.concurrency):6,
+   perHostDelayMs:Number(values['per-host-delay'])
+  });
+  const outputObj=crawlSummary?{crawlSummary,...outlinksResult}:outlinksResult;
+  const payload=JSON.stringify(outputObj,null,2);
+  if(values.output){
+   const {writeFile}=await import('node:fs/promises');
+   await writeFile(values.output,payload,'utf8');
+  }
+  console.log(payload);
+  if(!outlinksResult.ok)process.exitCode=1;
  }
  else if(command==='report'){
   if(!values.file)throw Error('Use report --file <crawl.json> [--format html|csv|jsonl|sarif|inventory] [--output <file>]');

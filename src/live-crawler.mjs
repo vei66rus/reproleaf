@@ -4,17 +4,19 @@ import {assertSafePublicUrl,NetworkGuardError,safeFetchPage} from './network-gua
 import {profileCrawlResult} from './crawl-profiler.mjs';
 import {classifyCrawlAnomalies} from './crawl-anomalies.mjs';
 import {renderAndDiffCrawlPages} from './live-render-audit.mjs';
+import {appendCrawlPages,beginCrawlSnapshot,finalizeCrawlSnapshot} from './workspace-store.mjs';
 
 export const crawlSiteSchema=z.object({
  startUrl:z.string().url().max(2048),
  allowNetwork:z.literal(true),
- maxPages:z.number().int().min(1).max(500).default(50),
+ maxPages:z.number().int().min(1).max(25000).default(50),
  maxDepth:z.number().int().min(0).max(10).default(3),
  maxBytesPerPage:z.number().int().min(1024).max(8388608).default(2097152),
- concurrency:z.number().int().min(1).max(5).default(3),
+ concurrency:z.number().int().min(1).max(12).default(3),
  crawlDelayMs:z.number().int().min(0).max(10000).default(100),
  respectRobots:z.boolean().default(true),
  followSitemaps:z.boolean().default(true),
+ retainHtml:z.boolean().optional(),
  renderJs:z.boolean().default(false),
  maxRenderPages:z.number().int().min(1).max(50).default(25),
  timeoutMs:z.number().int().min(500).max(30000).default(15000),
@@ -207,8 +209,9 @@ export function inspectCrawledHtml(html,pageUrl,origin){
  };
 }
 
-export async function crawlSite(rawInput,{fetchImpl=fetch,lookupAll,waitImpl=ms=>new Promise(r=>setTimeout(r,ms)),renderer=null}={}){
+export async function crawlSite(rawInput,{fetchImpl=fetch,lookupAll,waitImpl=ms=>new Promise(r=>setTimeout(r,ms)),renderer=null,onPage=null,onProgress=null,streamDb=null,streamBatchSize=100}={}){
  const input=crawlSiteSchema.parse(rawInput);
+ const keepAllHtml=typeof input.retainHtml==='boolean'?input.retainHtml:input.maxPages<=500;
  const startParsed=await assertSafePublicUrl(input.startUrl,{lookupAll});
  const origin=startParsed.origin;
  const startNormalized=normalizeCrawlUrl(startParsed.href,origin);
@@ -229,6 +232,7 @@ export async function crawlSite(rawInput,{fetchImpl=fetch,lookupAll,waitImpl=ms=
  }
 
  const effectiveDelayMs=robots.crawlDelayMs!==null?Math.max(input.crawlDelayMs,robots.crawlDelayMs):input.crawlDelayMs;
+ const maxDiscovered=Math.min(input.maxPages*4,100000);
 
  const queue=[];
  const queuedOrVisited=new Set();
@@ -237,7 +241,7 @@ export async function crawlSite(rawInput,{fetchImpl=fetch,lookupAll,waitImpl=ms=
   if(!norm||queuedOrVisited.has(norm))return false;
   if(new URL(norm).origin!==origin)return false;
   if(depth>input.maxDepth)return false;
-  if(queuedOrVisited.size>=input.maxPages*4)return false;
+  if(queuedOrVisited.size>=maxDiscovered)return false;
   queuedOrVisited.add(norm);
   queue.push({url:norm,depth,source});
   return true;
@@ -249,7 +253,7 @@ export async function crawlSite(rawInput,{fetchImpl=fetch,lookupAll,waitImpl=ms=
  if(input.followSitemaps){
   const smQueue=[...(robots.sitemaps.length?robots.sitemaps:[`${origin}/sitemap.xml`])];
   const seenSitemaps=new Set();
-  while(smQueue.length&&seenSitemaps.size<5){
+  while(smQueue.length&&seenSitemaps.size<20){
    const smUrl=smQueue.shift();
    if(!smUrl||seenSitemaps.has(smUrl))continue;
    seenSitemaps.add(smUrl);
@@ -272,12 +276,20 @@ export async function crawlSite(rawInput,{fetchImpl=fetch,lookupAll,waitImpl=ms=
   }
  }
 
+ const streamedSnap=streamDb?beginCrawlSnapshot(streamDb,{origin,startUrl:startNormalized}):null;
+ const streamBuffer=[];
+ const flushStreamBuffer=()=>{
+  if(!streamDb||!streamedSnap||streamBuffer.length===0)return;
+  const batch=streamBuffer.splice(0,streamBuffer.length);
+  appendCrawlPages(streamDb,streamedSnap.snapshotId,batch);
+ };
+
  const pages=[];
  const blockedByRobots=[];
  const failedUrls=[];
- let active=0;
  let queueIdx=0;
- let lastRequestAt=0;
+ let nextAllowedAt=0;
+ const effectiveBatchSize=Math.max(1,Math.trunc(Number(streamBatchSize)||100));
 
  async function processItem(item){
   const urlObj=new URL(item.url);
@@ -286,9 +298,11 @@ export async function crawlSite(rawInput,{fetchImpl=fetch,lookupAll,waitImpl=ms=
    return;
   }
   if(effectiveDelayMs>0){
-   const elapsed=Date.now()-lastRequestAt;
-   if(elapsed<effectiveDelayMs)await waitImpl(effectiveDelayMs-elapsed);
-   lastRequestAt=Date.now();
+   const now=Date.now();
+   const scheduledAt=Math.max(now,nextAllowedAt);
+   nextAllowedAt=scheduledAt+effectiveDelayMs;
+   const waitMs=scheduledAt-now;
+   if(waitMs>0)await waitImpl(waitMs);
   }
   try{
    const res=await safeFetchPage(item.url,{
@@ -303,8 +317,10 @@ export async function crawlSite(rawInput,{fetchImpl=fetch,lookupAll,waitImpl=ms=
    const inspected=res.skippedNonHtml||!res.text?{
     title:'',description:'',robotsMeta:'',canonical:'',h1:[],wordCount:0,internalLinks:[],externalLinks:[]
    }:inspectCrawledHtml(res.text,res.finalUrl,origin);
+   const isSeedPage=item.depth===0||item.url===startNormalized;
+   const storedHtml=(keepAllHtml||isSeedPage)?(res.text||''):'';
 
-   pages.push({
+   const pageRecord={
     url:item.url,
     finalUrl:res.finalUrl,
     depth:item.depth,
@@ -319,8 +335,12 @@ export async function crawlSite(rawInput,{fetchImpl=fetch,lookupAll,waitImpl=ms=
     cacheControl:res.headers['cache-control']||'',
     strictTransportSecurity:res.headers['strict-transport-security']||'',
     ...inspected,
-    html:res.text||''
-   });
+    html:storedHtml
+   };
+
+   pages.push(pageRecord);
+   if(streamDb)streamBuffer.push(pageRecord);
+   if(typeof onPage==='function')await onPage(pageRecord);
 
    if(res.status>=200&&res.status<300&&item.depth<input.maxDepth){
     for(const link of inspected.internalLinks){
@@ -343,10 +363,21 @@ export async function crawlSite(rawInput,{fetchImpl=fetch,lookupAll,waitImpl=ms=
    batch.push(queue[queueIdx++]);
   }
   if(!batch.length)break;
-  active+=batch.length;
   await Promise.all(batch.map(item=>processItem(item)));
-  active-=batch.length;
+  if(streamDb&&streamBuffer.length>=effectiveBatchSize)flushStreamBuffer();
+  if(typeof onProgress==='function'){
+   await onProgress({
+    crawled:pages.length,
+    queued:Math.max(0,queue.length-queueIdx),
+    discovered:queuedOrVisited.size,
+    failed:failedUrls.length,
+    blockedByRobots:blockedByRobots.length,
+    maxPages:input.maxPages
+   });
+  }
  }
+
+ flushStreamBuffer();
 
  const statusCounts={};
  for(const p of pages){
@@ -366,6 +397,7 @@ export async function crawlSite(rawInput,{fetchImpl=fetch,lookupAll,waitImpl=ms=
    maxPages:input.maxPages,
    maxDepth:input.maxDepth,
    crawlDelayMs:effectiveDelayMs,
+   retainHtml:keepAllHtml,
    statusCounts
   },
   robots:{status:robots.status,crawlDelayMs:robots.crawlDelayMs,sitemaps:robots.sitemaps,error:robots.error},
@@ -387,5 +419,8 @@ export async function crawlSite(rawInput,{fetchImpl=fetch,lookupAll,waitImpl=ms=
   });
  }
  baseReport.ok=baseReport.ok&&baseReport.profile.ok&&baseReport.anomalies.ok&&(!baseReport.renderDiff||baseReport.renderDiff.ok);
+ if(streamDb&&streamedSnap){
+  baseReport.streamedSnapshot=finalizeCrawlSnapshot(streamDb,streamedSnap.snapshotId,{crawlReport:baseReport});
+ }
  return baseReport;
 }
