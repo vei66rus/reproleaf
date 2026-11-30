@@ -180,6 +180,28 @@ ${topPrRows?`<h3>Top Pages by Internal PageRank</h3><table><thead><tr><th>URL</t
   }
  }
 
+ let renderSectionHtml='';
+ const renderPages=crawl.renderDiff?.pages||[];
+ if(renderPages.length>0){
+  const cwv=crawl.renderDiff?.summary?.cwvSummary||{};
+  const renderRows=renderPages.map(rp=>{
+   const href=safeHttpHref(rp.url);
+   const urlCell=href?`<a href="${escapeHtml(href)}">${escapeHtml(rp.url)}</a>`:escapeHtml(rp.url);
+   const t=rp.telemetry||{};
+   return `<tr><td>${urlCell}</td><td>${escapeHtml(t.lcpMs??'-')}</td><td>${escapeHtml(t.cls??'-')}</td><td>${escapeHtml(t.jsTransferKb??'-')}</td><td>${escapeHtml(t.renderBlockingCount??0)}</td><td>${escapeHtml(rp.hiddenWithoutJsPct??0)}%</td></tr>`;
+  }).join('');
+  renderSectionHtml=`
+<h2>JavaScript Rendering &amp; Core Web Vitals (${renderPages.length})</h2>
+<div class="kpis">
+<div class="kpi"><span class="kpi-label">Avg LCP (ms)</span><div class="kpi-value">${escapeHtml(cwv.avgLcpMs??'-')}</div></div>
+<div class="kpi"><span class="kpi-label">Max CLS</span><div class="kpi-value">${escapeHtml(cwv.maxCls??'-')}</div></div>
+<div class="kpi"><span class="kpi-label">Avg JS KB</span><div class="kpi-value">${escapeHtml(cwv.avgJsKb??'-')}</div></div>
+<div class="kpi"><span class="kpi-label">Avg Hidden No-JS</span><div class="kpi-value">${escapeHtml(cwv.avgHiddenWithoutJsPct??0)}%</div></div>
+</div>
+<table><thead><tr><th>URL</th><th>LCP (ms)</th><th>CLS</th><th>JS KB</th><th>Blocking Tags</th><th>Hidden No-JS</th></tr></thead><tbody>${renderRows}</tbody></table>
+`;
+ }
+
  return `<!doctype html>
 <html lang="en">
 <head>
@@ -223,6 +245,7 @@ th[data-sort-col]{cursor:pointer;user-select:none}
 <div class="kpis">${kpis.map(([label,val])=>`<div class="kpi"><span class="kpi-label">${escapeHtml(label)}</span><div class="kpi-value">${escapeHtml(val)}</div></div>`).join('')}</div>
 ${auditSectionHtml}
 ${outlinksSectionHtml}
+${renderSectionHtml}
 ${fixesSectionHtml}
 <h2>Findings (${findings.length})</h2>
 <div class="filters">

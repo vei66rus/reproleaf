@@ -6,6 +6,7 @@ export const extCopy={
   extractBtn:'SERP / Конкурент JSON',
   copyPacketBtn:'Пакет Reproleaf',
   copyPromptBtn:'Промпт для Cursor / Claude',
+  copyBriefBtn:'SERP ТЗ / Brief',
   openWebBtn:'Открыть на evolkov.tech',
   tabInspect:'Аудит страницы',
   tabExtract:'SERP / Gap',
@@ -19,6 +20,7 @@ export const extCopy={
   doneExtractComp:'Извлечён профиль страницы для SERP Gap Analyzer.',
   copiedPacket:'JSON-пакет скопирован в буфер обмена.',
   copiedPrompt:'Промпт замечаний для AI-редактора скопирован.',
+  copiedBrief:'SERP-бриф (Markdown ТЗ) скопирован в буфер обмена.',
   copiedAndWeb:'Отчёт скопирован. Открыта веб-панель evolkov.tech.',
   copyFail:'Не удалось скопировать в буфер обмена.',
   mHeadings:'Заголовки',
@@ -34,6 +36,7 @@ export const extCopy={
   extractBtn:'Extract SERP / Competitor',
   copyPacketBtn:'Copy Reproleaf JSON',
   copyPromptBtn:'Copy Prompt for Cursor / Claude',
+  copyBriefBtn:'Copy SERP Brief',
   openWebBtn:'Open in evolkov.tech',
   tabInspect:'Page Audit',
   tabExtract:'SERP / Gap',
@@ -47,6 +50,7 @@ export const extCopy={
   doneExtractComp:'Extracted competitor profile for Reproleaf SERP Gap Analyzer.',
   copiedPacket:'JSON packet copied to clipboard.',
   copiedPrompt:'Fix prompt for AI editor copied to clipboard.',
+  copiedBrief:'SERP Markdown brief copied to clipboard.',
   copiedAndWeb:'Sanitized packet copied. Opened evolkov.tech web panel.',
   copyFail:'Clipboard write failed.',
   mHeadings:'Headings',
@@ -204,4 +208,163 @@ export function formatAiEditorPrompt(snapshot,evaluation,locale='ru'){
   }
  }
  return lines.join('\n');
+}
+
+const briefStopWords=new Set([
+ 'the','and','for','with','how','to','of','in','on','is','are','by','from','or','this','that','your','you','what','best','top','free','more','about','2025','2026',
+ 'для','как','что','или','при','без','это','все','под','про','над','где','чем','когда','лучшие','топ'
+]);
+
+function safeHttpUrl(raw){
+ try{
+  const trimmed=String(raw||'').trim();
+  if(!trimmed||trimmed.length>2048)return null;
+  const u=new URL(trimmed);
+  if((u.protocol==='http:'||u.protocol==='https:')&&!u.username&&!u.password){
+   u.hash='';
+   return u.href.length<=2048?u:null;
+  }
+ }catch{}
+ return null;
+}
+
+function extractTermsFromText(text){
+ const counts=new Map();
+ for(const rawTerm of (String(text||'').toLowerCase().match(/[\p{L}\p{N}-]{3,}/gu)||[])){
+  const w=rawTerm.slice(0,120);
+  if(briefStopWords.has(w))continue;
+  counts.set(w,(counts.get(w)||0)+1);
+ }
+ return [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,20).map(([term])=>term);
+}
+
+export function buildSerpBriefFromSnapshot(snapshot,locale='ru'){
+ const serp=snapshot?.serp;
+ const rawResults=Array.isArray(serp?.results)&&serp.results.length>0
+  ?serp.results
+  :(Array.isArray(serp?.urls)?serp.urls.map((url,idx)=>({position:idx+1,url,title:'',snippet:''})):[]);
+
+ const seenUrls=new Set();
+ const results=[];
+ for(const item of rawResults){
+  const u=safeHttpUrl(item?.url);
+  if(!u||seenUrls.has(u.href))continue;
+  seenUrls.add(u.href);
+  const title=String(item?.title||'').replace(/\s+/g,' ').trim().slice(0,400);
+  const snippet=String(item?.snippet||'').replace(/\s+/g,' ').trim().slice(0,400);
+  results.push({
+   position:results.length+1,
+   url:u.href,
+   domain:u.hostname.replace(/^www\./,''),
+   title,
+   snippet,
+   terms:extractTermsFromText(`${title} ${snippet}`)
+  });
+  if(results.length>=10)break;
+ }
+
+ const query=String(serp?.query||snapshot?.title||'').trim();
+ const engine=String(serp?.engine||'search').trim();
+ const aiOverviewRaw=serp?.aiOverview&&typeof serp.aiOverview==='object'?serp.aiOverview:null;
+ const aiCitations=(Array.isArray(aiOverviewRaw?.citationUrls)?aiOverviewRaw.citationUrls:[])
+  .map(u=>safeHttpUrl(u)?.href)
+  .filter(Boolean);
+ const aiOverview={
+  present:Boolean(aiOverviewRaw?.present),
+  text:String(aiOverviewRaw?.text||'').replace(/\s+/g,' ').trim().slice(0,800),
+  citationUrls:[...new Set(aiCitations)].slice(0,10)
+ };
+
+ const questions=[...new Set((Array.isArray(serp?.questions)?serp.questions:[]).map(q=>String(q||'').replace(/\s+/g,' ').trim()).filter(Boolean))].slice(0,12);
+ const relatedSearches=[...new Set((Array.isArray(serp?.relatedSearches)?serp.relatedSearches:[]).map(r=>String(r||'').replace(/\s+/g,' ').trim()).filter(Boolean))].slice(0,12);
+
+ const domainCounts=new Map();
+ const termCounts=new Map();
+ for(const r of results){
+  domainCounts.set(r.domain,(domainCounts.get(r.domain)||0)+1);
+  for(const t of r.terms){
+   termCounts.set(t,(termCounts.get(t)||0)+1);
+  }
+ }
+ const topDomains=[...domainCounts.entries()].sort((a,b)=>b[1]-a[1]).map(([domain,count])=>({domain,count}));
+ const commonTitleTerms=[...termCounts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,15).map(([term,count])=>({term,count}));
+
+ const serpGapInput=results.length>0?{
+  locale:locale==='ru'?'ru':'en',
+  competitors:results.map(r=>({
+   url:r.url,
+   position:r.position,
+   ...(r.title?{title:r.title}:{}),
+   ...(r.terms.length>0?{terms:r.terms}:{})
+  }))
+ }:null;
+
+ const isRu=locale==='ru';
+ const md=[
+  isRu?`# SERP-бриф: ${query||'Без запроса'}`:`# SERP Content Brief: ${query||'Untitled Query'}`,
+  '',
+  `- Engine: ${engine}`,
+  `- AI Overview: ${aiOverview.present?(isRu?'Да':'Yes'):(isRu?'Не обнаружен':'Not detected')}`,
+  `- Top Results Analyzed: ${results.length}`,
+  ''
+ ];
+
+ if(aiOverview.present){
+  md.push(isRu?'## Блок AI Overview / Быстрый ответ':'## AI Overview / Direct Answer Snapshot','');
+  if(aiOverview.text)md.push(aiOverview.text,'');
+  if(aiOverview.citationUrls.length>0){
+   md.push(isRu?'Источники в AI Overview:':'Cited AI Overview Sources:');
+   for(const cUrl of aiOverview.citationUrls)md.push(`- ${cUrl}`);
+   md.push('');
+  }
+ }
+
+ if(results.length>0){
+  md.push(isRu?'## Топ-10 выдачи':'## Top-10 Organic Competitors','');
+  for(const r of results){
+   md.push(`${r.position}. ${r.title||r.domain} (${r.url})`);
+   if(r.snippet)md.push(`   ${r.snippet}`);
+  }
+  md.push('');
+ }
+
+ if(commonTitleTerms.length>0){
+  md.push(isRu?'## Частые термины и углы в Топ-10':'## Common SERP Terms & Angles','');
+  md.push(commonTitleTerms.map(t=>`${t.term} (${t.count})`).join(', '),'');
+ }
+
+ if(questions.length>0){
+  md.push(isRu?'## Частые вопросы пользователей (PAA)':'## Questions to Answer Directly (PAA)','');
+  for(const q of questions)md.push(`- ${q}`);
+  md.push('');
+ }
+
+ if(relatedSearches.length>0){
+  md.push(isRu?'## Связанные запросы':'## Related Searches','');
+  for(const rs of relatedSearches)md.push(`- ${rs}`);
+  md.push('');
+ }
+
+ md.push(isRu?'## Чеклист для автора (Answer-First + GEO)':'## Writer Checklist (Answer-First + GEO)','');
+ md.push(
+  isRu?'- Дать прямой фактологический ответ в первом абзаце каждого H2/H3.':'- Provide a direct, factual answer in the first paragraph under every H2/H3.',
+  isRu?'- Закрыть вопросы из PAA отдельным FAQ-блоком и разметкой FAQPage/Article JSON-LD.':'- Answer PAA questions explicitly with clean FAQPage/Article JSON-LD.',
+  isRu?'- Привести проверяемые цифры, сравнения и ссылки на первоисточники вместо общих формулировок.':'- Include verifiable benchmarks, comparison tables, and primary-source citations.'
+ );
+
+ return {
+  ok:Boolean(serp?.isSerp&&results.length>0),
+  query,
+  engine,
+  aiOverview,
+  resultsCount:results.length,
+  questionsCount:questions.length,
+  topDomains,
+  commonTitleTerms,
+  results,
+  questions,
+  relatedSearches,
+  serpGapInput,
+  markdownBrief:md.join('\n')+'\n'
+ };
 }

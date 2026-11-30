@@ -48,6 +48,8 @@ Public read-only hosted MCP gateway (no installation required): `https://evolkov
 | Interactive local UI workbench (`npx reproleaf ui`) | Built-in (`127.0.0.1` + Page Inspector + Diff) | Desktop GUI | Desktop GUI |
 | Broken outbound link checker | Built-in (`HEAD` + `GET`, rate-limited) | Built-in | Built-in |
 | Auto-generated fix patches (`llms.txt`, `nginx`, `.htaccess`, JSON-LD) | Built-in (`npx reproleaf generate` + `Copy fix`) | Manual export only | Manual export only |
+| JS Rendering & Core Web Vitals (`--render-js` LCP/CLS/JS weight) | Built-in (Playwright + hydration diff) | Chrome headless (Paid) | Built-in |
+| Live SERP Top-10 & AI Overview brief (no proxies) | Chrome MV3 extension (`Copy SERP Brief`) | Manual export only | Manual / API |
 | Internal PageRank & orphan detection | Built-in | Post-crawl (Paid only) | Built-in |
 | GEO: `llms.txt`, AI crawler split & non-JS check | Built-in | Partial custom extraction | Limited |
 | Local MCP Server (Claude / Cursor / Codex) | Built-in (`46+` tools) | No | No |

@@ -3,6 +3,7 @@ import {
  resolveWebPanelUrl,
  evaluateTabAudit,
  buildCompetitorOrSerpExport,
+ buildSerpBriefFromSnapshot,
  formatAiEditorPrompt
 } from './handoff-core.mjs';
 
@@ -65,7 +66,7 @@ function extractActivePageDom(){
  const topTerms=[...termFreq.entries()].sort((a,b)=>b[1]-a[1]).slice(0,25).map(([t])=>t);
 
  const host=location.hostname.toLowerCase();
- let serp={isSerp:false,engine:null,query:'',urls:[]};
+ let serp={isSerp:false,engine:null,query:'',urls:[],results:[],aiOverview:{present:false,text:'',citationUrls:[]},questions:[],relatedSearches:[]};
  const isGoogle=/(^|\.)google\./.test(host)&&location.pathname.startsWith('/search');
  const isYandex=/(^|\.)ya(?:ndex)?\./.test(host)&&location.pathname.startsWith('/search');
  const isDdg=/(^|\.)duckduckgo\./.test(host);
@@ -75,21 +76,59 @@ function extractActivePageDom(){
   const q=(qEl&&qEl.value)||new URLSearchParams(location.search).get('q')||new URLSearchParams(location.search).get('text')||'';
   const selector=isGoogle?'#search a h3, div.g a[href]':isYandex?'li.serp-item a[href]':isDdg?'article a[data-testid="result-title-a"]':'li.b_algo h2 a[href]';
   const foundUrls=[];
+  const serpResults=[];
   const seen=new Set();
   for(const node of document.querySelectorAll(selector)){
    const a=node.tagName==='A'?node:node.closest('a');
    if(!a)continue;
    const href=(a.href||'').trim();
    if(!href.startsWith('http')||href.includes(host))continue;
-   if(!seen.has(href)){seen.add(href);foundUrls.push(href);}
+   if(seen.has(href))continue;
+   seen.add(href);
+   foundUrls.push(href);
+   const container=a.closest('div.g, li.serp-item, article, li.b_algo')||a.parentElement;
+   const h3El=a.querySelector('h3, h2')||node;
+   const itemTitle=(h3El?.innerText||h3El?.textContent||a.innerText||a.textContent||'').replace(/\s+/g,' ').trim().slice(0,220);
+   const snippetEl=container?container.querySelector('.VwiC3b, .OrganicTextContentSpan, .b_caption p, [data-result="snippet"]'):null;
+   const itemSnippet=(snippetEl?.innerText||snippetEl?.textContent||'').replace(/\s+/g,' ').trim().slice(0,320);
+   let domain='';
+   try{domain=new URL(href).hostname.replace(/^www\./,'');}catch{}
+   serpResults.push({position:serpResults.length+1,url:href,domain,title:itemTitle,snippet:itemSnippet});
    if(foundUrls.length>=10)break;
   }
+
+  const aiEl=isGoogle
+   ?document.querySelector('[data-attrid="SGEAnswer"], .M8OgIe, .wDYxhc[data-md="471"], [data-hveid] [data-md="50"]')
+   :(isYandex?document.querySelector('.NeuroAnswer, .FuturisSearchBlock, .AliceAnswer, [data-fast-name="neuro"]'):null);
+  const aiCitations=aiEl
+   ?Array.from(aiEl.querySelectorAll('a[href^="http"]')).map(a=>a.href).filter(u=>!u.includes(host)).slice(0,10)
+   :[];
+  const aiOverview={
+   present:Boolean(aiEl&&(aiEl.innerText||'').trim().length>20),
+   text:aiEl?(aiEl.innerText||'').replace(/\s+/g,' ').trim().slice(0,600):'',
+   citationUrls:[...new Set(aiCitations)]
+  };
+
+  const qSelector=isGoogle?'[data-q], .related-question-pair span[role="heading"], div[jsname="Cpkphb"]':(isYandex?'.RelatedQuestions-Item, .FastAnswerQuestion':'');
+  const questions=qSelector
+   ?[...new Set(Array.from(document.querySelectorAll(qSelector)).map(el=>(el.getAttribute('data-q')||el.innerText||el.textContent||'').replace(/\s+/g,' ').trim()).filter(Boolean))].slice(0,12)
+   :[];
+
+  const relSelector=isGoogle?'#botstuff a[href*="/search"], .k8XOCe':(isYandex?'.RelatedBottom-Item, .related-discovery a':'');
+  const relatedSearches=relSelector
+   ?[...new Set(Array.from(document.querySelectorAll(relSelector)).map(el=>(el.innerText||el.textContent||'').replace(/\s+/g,' ').trim()).filter(t=>t.length>2&&t.length<120))].slice(0,12)
+   :[];
+
   if(foundUrls.length>0){
    serp={
     isSerp:true,
     engine:isGoogle?'google':isYandex?'yandex':isDdg?'duckduckgo':'bing',
     query:q.trim(),
-    urls:foundUrls
+    urls:foundUrls,
+    results:serpResults,
+    aiOverview,
+    questions,
+    relatedSearches
    };
   }
  }
@@ -150,6 +189,7 @@ let latestSnapshot=null;
 let latestEval=null;
 let latestExportJson='';
 let latestPromptText='';
+let latestBriefMd='';
 
 const badgeText=document.getElementById('badge-text');
 const langBtn=document.getElementById('lang-btn');
@@ -158,6 +198,7 @@ const inspectBtn=document.getElementById('inspect-btn');
 const extractBtn=document.getElementById('extract-btn');
 const copyPacketBtn=document.getElementById('copy-packet-btn');
 const copyPromptBtn=document.getElementById('copy-prompt-btn');
+const copyBriefBtn=document.getElementById('copy-brief-btn');
 const openWebBtn=document.getElementById('open-web-btn');
 const statusEl=document.getElementById('status');
 const resultsEl=document.getElementById('results');
@@ -175,6 +216,7 @@ function applyCopy(){
  extractBtn.textContent=t.extractBtn;
  copyPacketBtn.textContent=t.copyPacketBtn;
  copyPromptBtn.textContent=t.copyPromptBtn;
+ copyBriefBtn.textContent=t.copyBriefBtn;
  openWebBtn.textContent=t.openWebBtn;
 }
 
@@ -184,8 +226,11 @@ function renderAudit(snapshot){
  latestEval=evaluateTabAudit(snapshot,locale);
  latestExportJson=JSON.stringify(snapshot.packet,null,2);
  latestPromptText=formatAiEditorPrompt(snapshot,latestEval,locale);
+ const isSerpTab=Boolean(snapshot.serp&&snapshot.serp.isSerp);
+ latestBriefMd=isSerpTab?buildSerpBriefFromSnapshot(snapshot,locale).markdownBrief:'';
  copyPacketBtn.disabled=false;
  copyPromptBtn.disabled=false;
+ copyBriefBtn.disabled=!isSerpTab;
  openWebBtn.disabled=false;
  resultsEl.hidden=false;
  extractPreview.hidden=true;
@@ -289,6 +334,19 @@ copyPromptBtn.addEventListener('click',async()=>{
  try{
   await navigator.clipboard.writeText(latestPromptText);
   statusEl.textContent=t.copiedPrompt;
+ }catch{
+  statusEl.textContent=t.copyFail;
+ }
+});
+
+copyBriefBtn.addEventListener('click',async()=>{
+ const t=extCopy[locale];
+ if(!latestBriefMd)return;
+ try{
+  await navigator.clipboard.writeText(latestBriefMd);
+  extractPreview.hidden=false;
+  extractPreview.textContent=latestBriefMd.slice(0,1200);
+  statusEl.textContent=t.copiedBrief;
  }catch{
   statusEl.textContent=t.copyFail;
  }
