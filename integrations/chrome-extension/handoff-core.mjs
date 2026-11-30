@@ -33,6 +33,16 @@ export const extCopy={
   doneExtractComp:'Извлечён профиль страницы для SERP Gap Analyzer.',
   doneGeoProbe:'Проверены /robots.txt и /llms.txt текущего домена.',
   failGeoProbe:'Не удалось загрузить /robots.txt или /llms.txt.',
+  checkLinksBtn:'Проверить ссылки',
+  checkingLinks:'Проверка внутренних URL…',
+  doneCheckLinks:'Проверка внутренних ссылок завершена:',
+  diffBtn:'Headers и JS Diff',
+  runningDiff:'Сравнение Raw HTML vs DOM…',
+  doneDiff:'HTTP-заголовки и JS Diff обновлены.',
+  failDiff:'Не удалось загрузить Raw HTML.',
+  hlLcpBtn:'Подсветить LCP',
+  hlOversizedBtn:'Подсветить Oversized',
+  hlBrokenBtn:'Подсветить битые',
   copiedPacket:'JSON-пакет скопирован в буфер обмена.',
   copiedPrompt:'Промпт замечаний для AI-редактора скопирован.',
   copiedBrief:'SERP-бриф (Markdown ТЗ) скопирован в буфер обмена.',
@@ -83,6 +93,16 @@ export const extCopy={
   doneExtractComp:'Extracted competitor profile for Reproleaf SERP Gap Analyzer.',
   doneGeoProbe:'Fetched /robots.txt and /llms.txt for the active origin.',
   failGeoProbe:'Unable to fetch /robots.txt or /llms.txt.',
+  checkLinksBtn:'Check Internal Links',
+  checkingLinks:'Checking internal URLs…',
+  doneCheckLinks:'Checked internal links:',
+  diffBtn:'Run JS Diff & Headers',
+  runningDiff:'Fetching Raw HTML for diff…',
+  doneDiff:'HTTP headers and Raw vs JS diff ready.',
+  failDiff:'Unable to fetch Raw HTML.',
+  hlLcpBtn:'Highlight LCP',
+  hlOversizedBtn:'Highlight Oversized',
+  hlBrokenBtn:'Highlight Broken',
   copiedPacket:'JSON packet copied to clipboard.',
   copiedPrompt:'Fix prompt for AI editor copied to clipboard.',
   copiedBrief:'SERP Markdown brief copied to clipboard.',
@@ -106,6 +126,69 @@ export function resolveWebPanelUrl(locale='en',toolSlug='geo-readiness-checker')
  return locale==='ru'
   ?`https://evolkov.tech/tools/${cleanSlug}/`
   :`https://evolkov.tech/en/tools/${cleanSlug}/`;
+}
+
+const CHAR_NARROW=new Set(['i','l','I','j','t','f','r','.',',',':',';','!','|','\'',' ']);
+const CHAR_WIDE=new Set(['m','w','M','W','G','O','Q','D','Ж','Ш','Щ','Ф','Ю']);
+
+export function estimateSerpPixelWidth(text,fontPx=20){
+ const str=String(text||'');
+ if(!str)return 0;
+ const scale=Number(fontPx||20)/16;
+ let units=0;
+ for(const ch of str){
+  if(ch===' ')units+=4.4;
+  else if(CHAR_NARROW.has(ch))units+=5.0;
+  else if(CHAR_WIDE.has(ch))units+=13.2;
+  else if((ch>='A'&&ch<='Z')||(ch>='А'&&ch<='Я'))units+=10.9;
+  else if(ch>='\u4e00'&&ch<='\u9fff')units+=15.0;
+  else units+=8.6;
+ }
+ return Math.round(units*scale);
+}
+
+export function computeRawVsRenderedDiff(rawDoc,renderedSnapshot){
+ const raw=rawDoc?.raw||rawDoc||{};
+ const snap=renderedSnapshot||{};
+ const renderedH1=Array.isArray(snap.headings)
+  ?(snap.headings.find(h=>Number(h?.level)===1)?.text||'')
+  :'';
+ const renderedInternalCount=Array.isArray(snap.links)
+  ?snap.links.filter(l=>l&&l.isInternal).length
+  :0;
+ const rawTypes=Array.isArray(raw.jsonLdTypes)?raw.jsonLdTypes:[];
+ const renderedTypes=Array.isArray(snap.jsonLdTypes)?snap.jsonLdTypes:[];
+ const rawWords=Number(raw.wordCount||0);
+ const renderedWords=Number(snap.wordCount||0);
+ const hiddenWithoutJsPct=renderedWords>0
+  ?Math.max(0,Math.round(((renderedWords-rawWords)/renderedWords)*100))
+  :0;
+
+ const norm=v=>String(v||'').replace(/\s+/g,' ').trim();
+ const rows=[
+  {field:'Title',raw:norm(raw.title),rendered:norm(snap.title)},
+  {field:'Description',raw:norm(raw.description),rendered:norm(snap.description)},
+  {field:'Canonical',raw:norm(raw.canonical),rendered:norm(snap.canonical)},
+  {field:'Robots Meta',raw:norm(raw.robots),rendered:norm(snap.robots)},
+  {field:'H1',raw:norm(raw.h1),rendered:norm(renderedH1)},
+  {field:'Visible Words',raw:String(rawWords),rendered:String(renderedWords)},
+  {field:'Internal Links',raw:String(Number(raw.internalLinksCount||0)),rendered:String(renderedInternalCount)},
+  {field:'JSON-LD Types',raw:rawTypes.join(', '),rendered:renderedTypes.join(', ')}
+ ].map(r=>({...r,changed:r.raw!==r.rendered}));
+
+ const warnings=[];
+ if(norm(raw.title)!==norm(snap.title)&&norm(snap.title))warnings.push('JS_MUTATED_TITLE');
+ if(norm(raw.canonical)!==norm(snap.canonical)&&norm(snap.canonical))warnings.push('JS_INJECTED_CANONICAL');
+ if(norm(raw.robots)!==norm(snap.robots))warnings.push('JS_CHANGED_ROBOTS');
+ if(hiddenWithoutJsPct>=30)warnings.push('JS_HIDDEN_CONTENT');
+ if(rawTypes.length===0&&renderedTypes.length>0)warnings.push('JS_INJECTED_SCHEMA');
+
+ return {
+  rows,
+  hiddenWithoutJsPct,
+  warnings,
+  changedCount:rows.filter(r=>r.changed).length
+ };
 }
 
 const AI_BOT_CATALOG=[
@@ -383,6 +466,10 @@ export function buildDetailedInspection(snapshot,locale='en'){
  const originUrl=safeHttpUrl(snap.origin)?.origin||(pageUrlObj?pageUrlObj.origin:'');
 
  const rawLinks=Array.isArray(snap.links)?snap.links:[];
+ const linkStatusMap=new Map();
+ for(const chk of (Array.isArray(snap.linkChecks?.results)?snap.linkChecks.results:[])){
+  if(chk?.url)linkStatusMap.set(chk.url,chk);
+ }
  const uniqueHrefs=new Set();
  const linkItems=[];
  let internalCount=0;
@@ -391,6 +478,8 @@ export function buildDetailedInspection(snapshot,locale='en'){
  let sponsoredCount=0;
  let ugcCount=0;
  let emptyAnchorCount=0;
+ let brokenLinkCount=0;
+ let redirectLinkCount=0;
 
  for(const l of rawLinks){
   const rawHref=String(l?.href||'').trim();
@@ -410,6 +499,11 @@ export function buildDetailedInspection(snapshot,locale='en'){
   const sponsored=Boolean(l?.sponsored||relTokens.has('sponsored'));
   const ugc=Boolean(l?.ugc||relTokens.has('ugc'));
   const anchor=String(l?.anchor||'').replace(/\s+/g,' ').trim();
+  const checked=linkStatusMap.get(href)||null;
+  const httpStatus=checked?checked.status:null;
+  const redirected=Boolean(checked?.redirected);
+  if(checked&&!checked.ok)brokenLinkCount+=1;
+  if(redirected)redirectLinkCount+=1;
   if(isInternal)internalCount+=1;
   else externalCount+=1;
   if(nofollow)nofollowCount+=1;
@@ -417,16 +511,25 @@ export function buildDetailedInspection(snapshot,locale='en'){
   if(ugc)ugcCount+=1;
   if(!anchor)emptyAnchorCount+=1;
   uniqueHrefs.add(href);
-  linkItems.push({href,anchor,rel,isInternal,nofollow,sponsored,ugc});
+  linkItems.push({href,anchor,rel,isInternal,nofollow,sponsored,ugc,httpStatus,redirected,linkOk:checked?checked.ok:null});
  }
 
  const rawImages=Array.isArray(snap.images)?snap.images:[];
+ let totalImageKb=0;
+ let oversizedImagesCount=0;
+ let heavyImagesCount=0;
  const imageItems=rawImages.map(img=>{
   const hasAlt=typeof img?.hasAlt==='boolean'?img.hasAlt:(img?.alt!==null&&img?.alt!==undefined);
   const alt=String(img?.alt||'').trim();
   const width=img?.width??null;
   const height=img?.height??null;
   const loading=String(img?.loading||'').toLowerCase();
+  const transferKb=typeof img?.transferKb==='number'?img.transferKb:null;
+  const isOversized=Boolean(img?.isOversized);
+  const isHeavy=Boolean(img?.isHeavy);
+  if(transferKb!==null)totalImageKb+=transferKb;
+  if(isOversized)oversizedImagesCount+=1;
+  if(isHeavy)heavyImagesCount+=1;
   return {
    src:String(img?.src||'').trim(),
    alt,
@@ -435,6 +538,11 @@ export function buildDetailedInspection(snapshot,locale='en'){
    height,
    naturalWidth:img?.naturalWidth??null,
    naturalHeight:img?.naturalHeight??null,
+   renderedWidth:img?.renderedWidth??null,
+   renderedHeight:img?.renderedHeight??null,
+   transferKb,
+   isOversized,
+   isHeavy,
    loading
   };
  });
@@ -466,8 +574,26 @@ export function buildDetailedInspection(snapshot,locale='en'){
  const aiDirectives=(robotsMeta.match(/\b(?:noindex|nofollow|nosnippet|noai|noimageai|max-snippet:[^,\s]+)\b/gi)||[]);
  const wordCount=Number(snap.wordCount||0);
 
- const titleStatus=!titleText?'missing':(titleText.length<25?'short':(titleText.length>65?'long':'ok'));
- const descStatus=!descText?'missing':(descText.length<70?'short':(descText.length>160?'long':'ok'));
+ const titlePixels=estimateSerpPixelWidth(titleText,20);
+ const descriptionPixels=estimateSerpPixelWidth(descText,14);
+ const titleStatus=!titleText?'missing':(titleText.length<25?'short':((titleText.length>65||titlePixels>580)?'long':'ok'));
+ const descStatus=!descText?'missing':(descText.length<70?'short':((descText.length>160||descriptionPixels>920)?'long':'ok'));
+ const indexabilityReason=noindexBlocked
+  ?'Noindex (Meta)'
+  :(canonicalStatus==='external'||canonicalStatus==='other-internal'?'Canonicalised':'Indexable');
+ const rawCwv=snap.cwv&&typeof snap.cwv==='object'?snap.cwv:{};
+ const cwv={
+  ttfbMs:rawCwv.ttfbMs??null,
+  fcpMs:rawCwv.fcpMs??null,
+  lcpMs:rawCwv.lcpMs??null,
+  lcpSelector:rawCwv.lcpSelector||null,
+  cls:rawCwv.cls??null,
+  transferKb:rawCwv.transferKb??null,
+  protocol:rawCwv.protocol||'',
+  redirectCount:Number(rawCwv.redirectCount||0),
+  domInteractiveMs:rawCwv.domInteractiveMs??null,
+  loadMs:rawCwv.loadMs??null
+ };
 
  const og=snap.og&&typeof snap.og==='object'?snap.og:{};
  const twitter=snap.twitter&&typeof snap.twitter==='object'?snap.twitter:{};
@@ -507,14 +633,18 @@ export function buildDetailedInspection(snapshot,locale='en'){
    origin:originUrl,
    title:titleText,
    titleLength:titleText.length,
+   titlePixels,
    titleStatus,
    description:descText,
    descriptionLength:descText.length,
+   descriptionPixels,
    descriptionStatus:descStatus,
    canonical:resolvedCanon,
    canonicalStatus,
    robots:robotsMeta,
    indexability:noindexBlocked?'noindex':'indexable',
+   indexabilityReason,
+   cwv,
    hasViewport:Boolean(snap.hasViewport),
    htmlLang:String(snap.htmlLang||'').trim(),
    charset:String(snap.charset||'').trim(),
@@ -541,6 +671,9 @@ export function buildDetailedInspection(snapshot,locale='en'){
    ugc:ugcCount,
    unique:uniqueHrefs.size,
    emptyAnchor:emptyAnchorCount,
+   checkedCount:Number(snap.linkChecks?.checkedCount||0),
+   brokenCount:brokenLinkCount,
+   redirectCount:redirectLinkCount,
    items:linkItems
   },
   images:{
@@ -549,10 +682,25 @@ export function buildDetailedInspection(snapshot,locale='en'){
    missingAlt,
    emptyAlt,
    missingDimensions,
+   oversizedCount:oversizedImagesCount,
+   heavyCount:heavyImagesCount,
+   totalTransferKb:Number(totalImageKb.toFixed(1)),
    lazyCount,
    firstImageLazy:Boolean(snap.firstImageLazy),
    items:imageItems
   },
+  techDiff:snap.rawDiffProbe
+   ?(snap.rawDiffProbe.ok
+    ?{
+     ok:true,
+     status:snap.rawDiffProbe.status,
+     finalUrl:snap.rawDiffProbe.finalUrl,
+     redirected:Boolean(snap.rawDiffProbe.redirected),
+     headers:snap.rawDiffProbe.headers||{},
+     diff:computeRawVsRenderedDiff(snap.rawDiffProbe,snap)
+    }
+    :{ok:false,error:snap.rawDiffProbe.error||'Raw HTML probe failed.'})
+   :null,
   schema:{
    types:jsonLdTypes,
    blockCount:Array.isArray(snap.jsonLdBlocks)?snap.jsonLdBlocks.length:0,

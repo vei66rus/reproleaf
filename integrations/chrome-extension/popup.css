@@ -562,6 +562,10 @@ pre.rl-pre {
   background: var(--surface);
 }
 
+tr.rl-diff-changed td {
+  background: rgba(226, 178, 86, 0.06);
+}
+
 @media (max-width: 460px) {
   .rl-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));

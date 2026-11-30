@@ -41,14 +41,14 @@ button.primary:hover:not(:disabled){background:#2e2e2a}
 .sidebar h2:first-child{margin-top:4px}
 .nav-item{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:left;padding:7px 10px;border:1px solid transparent;border-radius:6px;background:transparent;font-weight:500;margin-bottom:2px}
 .nav-item:hover{background:#f5f5f1}
-.nav-item.active{background:var(--accent);color:#fff}
+.nav-item.active,button.nav-item.active:hover:not(:disabled){background:var(--accent);color:#fff}
 .nav-count{font-size:11px;opacity:0.75;font-variant-numeric:tabular-nums}
 .main{padding:14px 16px;overflow:auto}
 .inspector{background:var(--panel);border-left:1px solid var(--border);padding:14px;overflow:auto}
 .tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
 .tab-group{display:flex;gap:6px;flex-wrap:wrap}
-.tab-btn[aria-selected="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.tab-btn[aria-selected="true"],button.tab-btn[aria-selected="true"]:hover:not(:disabled){background:var(--accent);color:#fff;border-color:var(--accent)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:14px}
 .kpi{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
 .kpi-label{font-size:11px;color:var(--muted)}
 .kpi-val{font-size:18px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
@@ -56,12 +56,13 @@ button.primary:hover:not(:disabled){background:#2e2e2a}
 .toolbar input[type="search"]{min-width:240px;flex:1;max-width:360px}
 table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--border);font-size:12.5px}
 th,td{padding:7px 9px;border-bottom:1px solid #ecece7;text-align:left;vertical-align:top;word-break:break-word}
-th{background:#fafaf8;font-weight:600;position:sticky;top:0}
+th{background:#fafaf8;font-weight:600;position:sticky;top:0;white-space:nowrap;word-break:normal}
+#findings-tbody td:nth-child(2){white-space:nowrap;word-break:normal;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
 th.sortable{cursor:pointer;user-select:none}
 tr.selectable{cursor:pointer}
 tr.selectable:hover{background:#fafaf6}
 tr.selectable.selected{background:#eef2ff}
-.badge{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:600}
+.badge{display:inline-block;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:600;white-space:nowrap}
 .b-ok{background:var(--ok-bg);color:var(--ok)}
 .b-warn,.b-warning{background:var(--warn-bg);color:var(--warn)}
 .b-err,.b-error{background:var(--err-bg);color:var(--err)}
@@ -77,12 +78,18 @@ tr.selectable.selected{background:#eef2ff}
 .patch-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
 .patch-pre{margin:0;padding:10px;background:#fafaf8;border:1px solid var(--border);border-radius:6px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:auto;max-height:320px;white-space:pre-wrap;word-break:break-word}
 .graph-wrap{position:relative;background:var(--panel);border:1px solid var(--border);border-radius:8px;overflow:hidden}
-#site-graph-canvas{display:block;width:100%;height:560px;cursor:grab;background:#fbfbfa}
+#site-graph-canvas{display:block;width:100%;height:480px;cursor:grab;background:#fbfbfa}
 #site-graph-canvas.dragging{cursor:grabbing}
 .graph-tooltip{position:absolute;pointer-events:none;background:rgba(22,22,20,0.94);color:#fff;padding:7px 10px;border-radius:6px;font-size:11.5px;max-width:300px;z-index:10;box-shadow:0 4px 12px rgba(0,0,0,0.18)}
 .graph-tooltip.hidden{display:none}
 .graph-legend{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:12px;color:var(--muted)}
 .legend-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.hints-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-bottom:14px}
+.hint-card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 12px;cursor:pointer;text-align:left;width:100%}
+.hint-card:hover{border-color:#a1a19a;background:#fafaf8}
+.hint-card.active{border-color:var(--accent);background:#f3f4f6}
+.hint-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.hint-msg{font-size:12px;color:var(--muted);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .muted{color:var(--muted)}
 .hidden{display:none}
 @media (max-width:1100px){.shell{grid-template-columns:200px minmax(0,1fr)}.inspector{grid-column:1 / -1;border-left:0;border-top:1px solid var(--border)}}
@@ -147,6 +154,7 @@ tr.selectable.selected{background:#eef2ff}
     <thead>
      <tr>
       <th class="sortable" data-sort="status">Status</th>
+      <th>Indexability</th>
       <th class="sortable" data-sort="depth">Depth</th>
       <th class="sortable" data-sort="ttfb_ms">TTFB</th>
       <th class="sortable" data-sort="word_count">Words</th>
@@ -164,8 +172,9 @@ tr.selectable.selected{background:#eef2ff}
    </div>
   </section>
   <section id="findings-section" class="hidden">
+   <div id="hints-cards" class="hints-grid"></div>
    <div class="toolbar">
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
      <select id="findings-severity">
       <option value="all">All Severities</option>
       <option value="error">Errors</option>
@@ -179,6 +188,7 @@ tr.selectable.selected{background:#eef2ff}
       <option value="fixed">Fixed</option>
       <option value="ignored">Ignored</option>
      </select>
+     <button type="button" id="findings-clear-code" class="hidden">Clear Hint Filter</button>
     </div>
     <input type="search" id="findings-search" placeholder="Filter code, URL, or message...">
    </div>
@@ -215,6 +225,7 @@ tr.selectable.selected{background:#eef2ff}
      <label class="muted">Color
       <select id="graph-color">
        <option value="status">HTTP Status</option>
+       <option value="directory">Directory Section</option>
        <option value="depth">Crawl Depth</option>
        <option value="pagerank">PageRank Tier</option>
        <option value="orphans">Orphan Highlights</option>
@@ -237,7 +248,7 @@ tr.selectable.selected{background:#eef2ff}
    </div>
    <div id="graph-kpis" class="kpis"></div>
    <div class="graph-wrap">
-    <canvas id="site-graph-canvas" width="1200" height="560"></canvas>
+    <canvas id="site-graph-canvas" width="1200" height="480"></canvas>
     <div id="graph-tooltip" class="graph-tooltip hidden"></div>
    </div>
    <div id="graph-legend" class="graph-legend"></div>
@@ -269,6 +280,7 @@ export const uiClientScript=`(function(){
   selectedUrl:null,
   findingSeverity:'all',
   findingStatus:'all',
+  findingCode:'',
   findingSearch:'',
   graphLayout:'radial',
   graphColor:'status',
@@ -353,7 +365,9 @@ export const uiClientScript=`(function(){
    ['orphans','Orphan Pages',s.orphanCount||0],
    ['missing_title','Missing Title',s.missingTitleCount||0],
    ['missing_h1','Missing H1',s.missingH1Count||0],
-   ['dup_title','Duplicate Titles',s.dupTitleCount||0]
+   ['dup_title','Duplicate Titles',s.dupTitleCount||0],
+   ['canonicalised','Canonicalised',s.canonicalisedCount||0],
+   ['non_indexable','Non-Indexable',s.nonIndexableCount||0]
   ];
   items.forEach(function(item){
    var btn=el('button',{type:'button',className:'nav-item'+(state.tab==='pages'&&state.bucket===item[0]?' active':'')});
@@ -427,14 +441,17 @@ export const uiClientScript=`(function(){
    var kv=el('div',{className:'kv',style:'margin-top:10px'});
    var rows=[
     ['Status',String(detail.page.status)],
+    ['Indexability',(detail.page.indexabilityStatus||'Indexable')+' ('+(detail.page.indexabilityReason||'Indexable')+')'],
     ['Depth',String(detail.page.depth)+' (Click: '+(detail.page.clickDepth!==null&&detail.page.clickDepth!==undefined?detail.page.clickDepth:'-')+')'],
     ['TTFB',String(detail.page.ttfbMs)+' ms'],
     ['Word Count',String(detail.page.wordCount)],
     ['PageRank',typeof detail.page.pageRank==='number'?detail.page.pageRank.toFixed(4):'0'],
     ['CheiRank',typeof detail.page.cheiRank==='number'?detail.page.cheiRank.toFixed(4):'0'],
-    ['Title',detail.page.title||'(empty)'],
+    ['Title',(detail.page.title||'(empty)')+' ('+(detail.page.titlePixels||0)+'px)'],
+    ['Description',(detail.page.description||'(empty)')+(detail.page.descriptionPixels?' ('+detail.page.descriptionPixels+'px)':'')],
     ['H1',(detail.page.h1&&detail.page.h1[0])||'(empty)'],
-    ['Canonical',detail.page.canonical||'(none)']
+    ['Canonical',detail.page.canonical||'(none)'],
+    ['Robots',detail.page.robotsMeta||detail.page.xRobotsTag||'default']
    ];
    rows.forEach(function(r){
     kv.appendChild(el('div',{className:'kv-k'},r[0]));
@@ -544,7 +561,7 @@ export const uiClientScript=`(function(){
   clear(tbody);
   if(!state.snapshotId){
    var emptyRow=el('tr');
-   emptyRow.appendChild(el('td',{colspan:'7',className:'muted'},'No snapshots yet. Run an audit above or run npx reproleaf audit <url> --allow-network --save.'));
+   emptyRow.appendChild(el('td',{colspan:'8',className:'muted'},'No snapshots yet. Run an audit above or run npx reproleaf audit <url> --allow-network --save.'));
    tbody.appendChild(emptyRow);
    return;
   }
@@ -553,7 +570,7 @@ export const uiClientScript=`(function(){
   clear(tbody);
   if(data.pages.length===0){
    var row=el('tr');
-   row.appendChild(el('td',{colspan:'7',className:'muted'},'No pages match this filter.'));
+   row.appendChild(el('td',{colspan:'8',className:'muted'},'No pages match this filter.'));
    tbody.appendChild(row);
   }else{
    data.pages.forEach(function(p){
@@ -561,12 +578,21 @@ export const uiClientScript=`(function(){
     var tdStatus=el('td');
     tdStatus.appendChild(statusBadge(p.status));
     tr.appendChild(tdStatus);
+    var tdIdx=el('td');
+    var idxReason=p.indexabilityReason||(p.status>=400?'HTTP Error':(p.status>=300?'Redirect':'Indexable'));
+    tdIdx.appendChild(el('span',{className:'badge '+(p.indexable===false?'b-warn':'b-ok')},idxReason));
+    tr.appendChild(tdIdx);
     tr.appendChild(el('td',null,String(p.depth)));
     tr.appendChild(el('td',null,String(p.ttfbMs)+' ms'));
     tr.appendChild(el('td',null,String(p.wordCount)));
     tr.appendChild(el('td',null,typeof p.pageRank==='number'?p.pageRank.toFixed(4):'0'));
     tr.appendChild(el('td',null,p.url));
-    tr.appendChild(el('td',null,p.title||'(empty)'));
+    var tdTitle=el('td');
+    tdTitle.appendChild(el('div',null,p.title||'(empty)'));
+    if(p.title&&typeof p.titlePixels==='number'){
+     tdTitle.appendChild(el('span',{className:'badge '+(p.titlePixels>580?'b-err':'b-info'),style:'margin-top:3px'},p.titlePixels+' px'));
+    }
+    tr.appendChild(tdTitle);
     tr.addEventListener('click',function(){
      state.selectedUrl=p.url;
      tbody.querySelectorAll('tr').forEach(function(r){r.classList.remove('selected');});
@@ -584,11 +610,38 @@ export const uiClientScript=`(function(){
   document.getElementById('pages-next').disabled=(data.offset+data.limit)>=data.total;
  }
 
+ function renderHints(){
+  var box=document.getElementById('hints-cards');
+  var clearBtn=document.getElementById('findings-clear-code');
+  if(!box)return;
+  clear(box);
+  if(clearBtn){
+   clearBtn.className=state.findingCode?'':'hidden';
+   clearBtn.textContent=state.findingCode?'Clear Filter: '+state.findingCode:'Clear Hint Filter';
+  }
+  var hints=(state.overview&&Array.isArray(state.overview.hints))?state.overview.hints:[];
+  hints.slice(0,8).forEach(function(h){
+   var card=el('button',{type:'button',className:'hint-card'+(state.findingCode===h.code?' active':'')});
+   var head=el('div',{className:'hint-head'});
+   head.appendChild(sevBadge(h.severity));
+   head.appendChild(el('span',{className:'muted',style:'font-size:11.5px;font-weight:600'},String(h.affectedCount)+' URLs ('+String(h.pctOfSite)+'%)'));
+   card.appendChild(head);
+   card.appendChild(el('div',{style:'font-weight:600;font-size:12.5px;margin-bottom:3px'},h.code));
+   card.appendChild(el('div',{className:'hint-msg'},h.sampleMessage||''));
+   card.addEventListener('click',function(){
+    state.findingCode=state.findingCode===h.code?'':h.code;
+    loadFindings();
+   });
+   box.appendChild(card);
+  });
+ }
+
  async function loadFindings(){
+  renderHints();
   var tbody=document.getElementById('findings-tbody');
   clear(tbody);
   if(!state.snapshotId)return;
-  var q='/api/snapshots/'+state.snapshotId+'/findings?severity='+encodeURIComponent(state.findingSeverity)+'&status='+encodeURIComponent(state.findingStatus)+'&search='+encodeURIComponent(state.findingSearch);
+  var q='/api/snapshots/'+state.snapshotId+'/findings?severity='+encodeURIComponent(state.findingSeverity)+'&status='+encodeURIComponent(state.findingStatus)+'&code='+encodeURIComponent(state.findingCode)+'&search='+encodeURIComponent(state.findingSearch);
   var data=await apiGet(q);
   clear(tbody);
   if(data.findings.length===0){
@@ -732,7 +785,24 @@ export const uiClientScript=`(function(){
   }
  }
 
+ var DIR_PALETTE=['#2563eb','#0d9488','#d97706','#7c3aed','#0284c7','#16a34a','#db2777','#475569'];
+
+ function directoryColor(dir){
+  if(state.graphData&&Array.isArray(state.graphData.directories)){
+   for(var i=0;i<state.graphData.directories.length;i+=1){
+    if(state.graphData.directories[i].directory===dir){
+     return DIR_PALETTE[i%DIR_PALETTE.length];
+    }
+   }
+  }
+  return DIR_PALETTE[0];
+ }
+
  function graphLegendEntries(mode){
+  if(mode==='directory'){
+   var dirs=(state.graphData&&Array.isArray(state.graphData.directories))?state.graphData.directories.slice(0,8):[];
+   return dirs.map(function(d,idx){return [DIR_PALETTE[idx%DIR_PALETTE.length],d.directory+' ('+d.count+')'];});
+  }
   if(mode==='depth'){
    return [
     ['#1d4ed8','Depth 0 (Seed)'],
@@ -765,6 +835,9 @@ export const uiClientScript=`(function(){
  }
 
  function nodeColor(node,mode,maxPr){
+  if(mode==='directory'){
+   return directoryColor(node.directory||'/');
+  }
   if(mode==='depth'){
    if(node.isOrphan)return '#dc2626';
    if(node.effectiveDepth===0)return '#1d4ed8';
@@ -806,7 +879,7 @@ export const uiClientScript=`(function(){
  function getCanvasLogicalSize(canvas){
   var wrap=canvas.parentElement;
   var w=(canvas.clientWidth||(wrap&&wrap.clientWidth)||1200);
-  var h=(canvas.clientHeight||560);
+  var h=(canvas.clientHeight||480);
   return {width:w,height:h};
  }
 
@@ -874,20 +947,48 @@ export const uiClientScript=`(function(){
   });
 
   var activeUrl=hoverUrl||selectedUrl||null;
+  if(data.layout==='radial'){
+   ctx.save();
+   ctx.setLineDash([4,5]);
+   ctx.strokeStyle='rgba(100,116,139,0.16)';
+   ctx.lineWidth=1;
+   var ringBase=302*scale;
+   [0.33,0.66,1].forEach(function(mult){
+    ctx.beginPath();
+    ctx.arc(toX(b.centerX||600),toY(b.centerY||380),ringBase*mult,0,Math.PI*2);
+    ctx.stroke();
+   });
+   ctx.restore();
+  }
+
   ctx.lineWidth=1;
   (data.edges||[]).forEach(function(e){
    var s=nodeMap.get(e.source);
    var t=nodeMap.get(e.target);
    if(!s||!t)return;
    var highlighted=activeUrl&&(e.source===activeUrl||e.target===activeUrl);
-   ctx.strokeStyle=highlighted?'rgba(37,99,235,0.65)':'rgba(100,116,139,0.22)';
-   ctx.lineWidth=highlighted?1.6:0.85;
+   var x1=toX(s.x),y1=toY(s.y),x2=toX(t.x),y2=toY(t.y);
+   ctx.strokeStyle=highlighted?'rgba(37,99,235,0.68)':'rgba(100,116,139,0.20)';
+   ctx.lineWidth=highlighted?1.6:0.8;
    ctx.beginPath();
-   ctx.moveTo(toX(s.x),toY(s.y));
-   ctx.lineTo(toX(t.x),toY(t.y));
+   ctx.moveTo(x1,y1);
+   ctx.lineTo(x2,y2);
    ctx.stroke();
+   if(highlighted){
+    var ang=Math.atan2(y2-y1,x2-x1);
+    var tr=Math.max(3,t.radius*Math.min(1.6,Math.max(0.75,transform.zoom*0.85)))+3;
+    var ax=x2-Math.cos(ang)*tr;
+    var ay=y2-Math.sin(ang)*tr;
+    ctx.beginPath();
+    ctx.moveTo(ax,ay);
+    ctx.lineTo(ax-6*Math.cos(ang-0.42),ay-6*Math.sin(ang-0.42));
+    ctx.moveTo(ax,ay);
+    ctx.lineTo(ax-6*Math.cos(ang+0.42),ay-6*Math.sin(ang+0.42));
+    ctx.stroke();
+   }
   });
 
+  var labelQueue=[];
   data.nodes.forEach(function(n){
    var x=toX(n.x);
    var y=toY(n.y);
@@ -901,12 +1002,31 @@ export const uiClientScript=`(function(){
    ctx.lineWidth=isSel?2.5:(isHover?2:1);
    ctx.strokeStyle=isSel?'#161614':(isHover?'#1d4ed8':'#ffffff');
    ctx.stroke();
-   if(n.depth===0||isSel||isHover||r>=10||transform.zoom>=1.8){
-    ctx.fillStyle='#161614';
-    ctx.font=(n.depth===0?'600 11px':'10px')+' system-ui,sans-serif';
-    ctx.textAlign='center';
-    ctx.fillText(n.pathLabel,x,y-r-5);
+   if(n.depth===0||isSel||isHover||r>=8||transform.zoom>=1.4){
+    var prio=isSel?3:(isHover?2:(n.depth===0?2:1));
+    labelQueue.push({node:n,x:x,y:y,r:r,prio:prio});
    }
+  });
+
+  labelQueue.sort(function(a,b){return (b.prio-a.prio)||(b.node.pageRank-a.node.pageRank);});
+  var placedBoxes=[];
+  ctx.textAlign='center';
+  labelQueue.forEach(function(item){
+   ctx.font=(item.node.depth===0?'600 11px':'10px')+' system-ui,sans-serif';
+   var textW=ctx.measureText(item.node.pathLabel).width;
+   var x1=item.x-textW/2-4;
+   var x2=item.x+textW/2+4;
+   var y2=item.y-item.r-3;
+   var y1=y2-13;
+   var overlaps=item.prio<2&&placedBoxes.some(function(box){
+    return !(x2<box[0]||x1>box[2]||y2<box[1]||y1>box[3]);
+   });
+   if(overlaps)return;
+   placedBoxes.push([x1,y1,x2,y2]);
+   ctx.fillStyle='rgba(255,255,255,0.85)';
+   ctx.fillRect(x1+2,y1,textW+4,12);
+   ctx.fillStyle='#161614';
+   ctx.fillText(item.node.pathLabel,item.x,item.y-item.r-5);
   });
  }
 
@@ -1259,6 +1379,7 @@ export const uiClientScript=`(function(){
   });
   document.getElementById('findings-severity').addEventListener('change',function(e){state.findingSeverity=e.target.value;loadFindings();});
   document.getElementById('findings-status').addEventListener('change',function(e){state.findingStatus=e.target.value;loadFindings();});
+  document.getElementById('findings-clear-code').addEventListener('click',function(){state.findingCode='';loadFindings();});
   document.getElementById('findings-search').addEventListener('input',function(e){
    clearTimeout(searchTimer);
    searchTimer=setTimeout(function(){state.findingSearch=e.target.value;loadFindings();},180);

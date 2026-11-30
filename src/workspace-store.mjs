@@ -2,6 +2,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {buildSiteArchitectureGraph} from './site-graph.mjs';
+import {classifyPageIndexability,estimateSerpPixelWidth,groupFindingsIntoHints} from './serp-metrics.mjs';
 
 const allowedFindingStatuses=new Set(['open','in_progress','fixed','ignored']);
 
@@ -35,8 +36,11 @@ export async function openWorkspaceDb(projectDir=process.cwd()){
    ttfb_ms INTEGER NOT NULL,
    word_count INTEGER NOT NULL,
    title TEXT NOT NULL,
+   description TEXT NOT NULL DEFAULT '',
    h1 TEXT NOT NULL,
    canonical TEXT NOT NULL,
+   robots_meta TEXT NOT NULL DEFAULT '',
+   x_robots_tag TEXT NOT NULL DEFAULT '',
    pagerank REAL NOT NULL DEFAULT 0,
    cheirank REAL NOT NULL DEFAULT 0,
    incoming_count INTEGER NOT NULL DEFAULT 0,
@@ -66,6 +70,10 @@ export async function openWorkspaceDb(projectDir=process.cwd()){
   );
   CREATE INDEX IF NOT EXISTS idx_findings_snapshot ON findings(snapshot_id, status);
  `);
+ const existingCols=new Set(db.prepare('PRAGMA table_info(url_nodes)').all().map(c=>c.name));
+ if(!existingCols.has('description'))db.exec("ALTER TABLE url_nodes ADD COLUMN description TEXT NOT NULL DEFAULT ''");
+ if(!existingCols.has('robots_meta'))db.exec("ALTER TABLE url_nodes ADD COLUMN robots_meta TEXT NOT NULL DEFAULT ''");
+ if(!existingCols.has('x_robots_tag'))db.exec("ALTER TABLE url_nodes ADD COLUMN x_robots_tag TEXT NOT NULL DEFAULT ''");
  return {db,dbPath};
 }
 
@@ -88,7 +96,7 @@ function collectSnapshotFindings(crawlReport){
 }
 
 function writePagesAndEdges(db,snapshotId,pages,nodeEquityMap=null){
- const insertNode=db.prepare('INSERT OR REPLACE INTO url_nodes (snapshot_id, url, final_url, depth, click_depth, status, ttfb_ms, word_count, title, h1, canonical, pagerank, cheirank, incoming_count, outgoing_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+ const insertNode=db.prepare('INSERT OR REPLACE INTO url_nodes (snapshot_id, url, final_url, depth, click_depth, status, ttfb_ms, word_count, title, description, h1, canonical, robots_meta, x_robots_tag, pagerank, cheirank, incoming_count, outgoing_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
  const insertEdge=db.prepare('INSERT INTO link_edges (snapshot_id, source_url, target_url, anchor, rel, is_internal) VALUES (?, ?, ?, ?, ?, ?)');
  let insertedPages=0;
  let insertedEdges=0;
@@ -104,8 +112,11 @@ function writePagesAndEdges(db,snapshotId,pages,nodeEquityMap=null){
    Number(page.ttfbMs??0),
    Number(page.wordCount??0),
    String(page.title||''),
+   String(page.description||''),
    Array.isArray(page.h1)?String(page.h1[0]||''):String(page.h1||''),
    String(page.canonical||''),
+   String(page.robotsMeta||page.robots||''),
+   String(page.xRobotsTag||''),
    Number(eq?.pageRank??0),
    Number(eq?.cheiRank??0),
    Number(eq?.inDegree??0),
@@ -125,6 +136,14 @@ function writePagesAndEdges(db,snapshotId,pages,nodeEquityMap=null){
 }
 
 function mapUrlNodeRow(n){
+ const idx=classifyPageIndexability({
+  url:n.url,
+  finalUrl:n.final_url,
+  status:n.status,
+  canonical:n.canonical,
+  robotsMeta:n.robots_meta||'',
+  xRobotsTag:n.x_robots_tag||''
+ });
  return {
   url:n.url,
   finalUrl:n.final_url,
@@ -134,8 +153,16 @@ function mapUrlNodeRow(n){
   ttfbMs:n.ttfb_ms,
   wordCount:n.word_count,
   title:n.title,
+  titlePixels:estimateSerpPixelWidth(n.title||'',20),
+  description:n.description||'',
+  descriptionPixels:estimateSerpPixelWidth(n.description||'',14),
   h1:n.h1?[n.h1]:[],
   canonical:n.canonical,
+  robotsMeta:n.robots_meta||'',
+  xRobotsTag:n.x_robots_tag||'',
+  indexable:idx.indexable,
+  indexabilityStatus:idx.status,
+  indexabilityReason:idx.reason,
   pageRank:n.pagerank,
   cheiRank:n.cheirank,
   incomingCount:n.incoming_count,
@@ -262,6 +289,10 @@ export function querySnapshotPages(db,snapshotId,{limit=100,offset=0,statusBucke
  }else if(statusBucket==='dup_title'){
   where.push("status >= 200 AND status < 300 AND TRIM(title) != '' AND LOWER(TRIM(title)) IN (SELECT LOWER(TRIM(title)) FROM url_nodes WHERE snapshot_id = ? AND status >= 200 AND status < 300 AND TRIM(title) != '' GROUP BY LOWER(TRIM(title)) HAVING COUNT(*) > 1)");
   params.push(numericId);
+ }else if(statusBucket==='canonicalised'){
+  where.push("status >= 200 AND status < 300 AND TRIM(canonical) LIKE 'http%' AND RTRIM(TRIM(canonical), '/') != RTRIM(CASE WHEN TRIM(final_url) != '' THEN final_url ELSE url END, '/')");
+ }else if(statusBucket==='non_indexable'){
+  where.push("(status >= 300 OR status = 0 OR LOWER(COALESCE(robots_meta,'')) LIKE '%noindex%' OR LOWER(COALESCE(x_robots_tag,'')) LIKE '%noindex%' OR (status >= 200 AND status < 300 AND TRIM(canonical) LIKE 'http%' AND RTRIM(TRIM(canonical), '/') != RTRIM(CASE WHEN TRIM(final_url) != '' THEN final_url ELSE url END, '/')))");
  }
 
  const trimmedSearch=String(search||'').trim().toLowerCase();
@@ -299,7 +330,9 @@ export function getSnapshotOverview(db,snapshotId){
    SUM(CASE WHEN status >= 200 AND status < 300 AND word_count < 150 THEN 1 ELSE 0 END) AS thinCount,
    SUM(CASE WHEN incoming_count = 0 AND depth > 0 THEN 1 ELSE 0 END) AS orphanCount,
    SUM(CASE WHEN status >= 200 AND status < 300 AND TRIM(title) = '' THEN 1 ELSE 0 END) AS missingTitleCount,
-   SUM(CASE WHEN status >= 200 AND status < 300 AND TRIM(h1) = '' THEN 1 ELSE 0 END) AS missingH1Count
+   SUM(CASE WHEN status >= 200 AND status < 300 AND TRIM(h1) = '' THEN 1 ELSE 0 END) AS missingH1Count,
+   SUM(CASE WHEN status >= 200 AND status < 300 AND TRIM(canonical) LIKE 'http%' AND RTRIM(TRIM(canonical), '/') != RTRIM(CASE WHEN TRIM(final_url) != '' THEN final_url ELSE url END, '/') THEN 1 ELSE 0 END) AS canonicalisedCount,
+   SUM(CASE WHEN status >= 300 OR status = 0 OR LOWER(COALESCE(robots_meta,'')) LIKE '%noindex%' OR LOWER(COALESCE(x_robots_tag,'')) LIKE '%noindex%' OR (status >= 200 AND status < 300 AND TRIM(canonical) LIKE 'http%' AND RTRIM(TRIM(canonical), '/') != RTRIM(CASE WHEN TRIM(final_url) != '' THEN final_url ELSE url END, '/')) THEN 1 ELSE 0 END) AS nonIndexableCount
   FROM url_nodes
   WHERE snapshot_id = ?
  `).get(numericId);
@@ -315,6 +348,7 @@ export function getSnapshotOverview(db,snapshotId){
  `).get(numericId);
 
  const findingRows=db.prepare('SELECT severity, status, COUNT(*) AS cnt FROM findings WHERE snapshot_id = ? GROUP BY severity, status').all(numericId);
+ const allFindingsForHints=db.prepare('SELECT code, severity, url, message FROM findings WHERE snapshot_id = ? LIMIT 10000').all(numericId);
  const bySeverity={error:0,warning:0,info:0};
  const byStatus={open:0,in_progress:0,fixed:0,ignored:0};
  for(const row of findingRows){
@@ -342,9 +376,12 @@ export function getSnapshotOverview(db,snapshotId){
    orphanCount:Number(sliceRow?.orphanCount??0),
    missingTitleCount:Number(sliceRow?.missingTitleCount??0),
    missingH1Count:Number(sliceRow?.missingH1Count??0),
-   dupTitleCount:Number(dupRow?.dupTitleCount??0)
+   dupTitleCount:Number(dupRow?.dupTitleCount??0),
+   canonicalisedCount:Number(sliceRow?.canonicalisedCount??0),
+   nonIndexableCount:Number(sliceRow?.nonIndexableCount??0)
   },
-  findingsSummary:{bySeverity,byStatus}
+  findingsSummary:{bySeverity,byStatus},
+  hints:groupFindingsIntoHints(allFindingsForHints,sliceRow?.totalPages??0)
  };
 }
 
