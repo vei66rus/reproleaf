@@ -15,8 +15,28 @@ async function readMetadata(file){
   return new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,offset));
  }finally{await handle.close();}
 }
+async function readBoundedText(filePath,limitBytes){
+ const {stat,readFile}=await import('node:fs/promises');
+ const st=await stat(filePath);
+ if(!st.isFile())throw Error(`${filePath} must be a regular file.`);
+ if(st.size>limitBytes)throw Error(`${filePath} exceeds size limit`);
+ const bytes=await readFile(filePath);
+ if(bytes.length>limitBytes)throw Error(`${filePath} exceeds size limit`);
+ return bytes.toString('utf8');
+}
+async function resolveExtractors(values){
+ if(!values.extract&&!values['extract-file'])return undefined;
+ const {parseCliExtractSpec,extractionRulesArraySchema}=await import('./custom-extraction.mjs');
+ const rules=[];
+ if(values.extract)rules.push(...parseCliExtractSpec(values.extract));
+ if(values['extract-file']){
+  const raw=await readBoundedText(values['extract-file'],524288);
+  rules.push(...extractionRulesArraySchema.parse(JSON.parse(raw)));
+ }
+ return extractionRulesArraySchema.parse(rules);
+}
 try{
- const {values,positionals}=parseArgs({args,allowPositionals:true,options:{help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},case:{type:'string'},all:{type:'boolean'},variant:{type:'string',default:'both'},output:{type:'string'},port:{type:'string',default:'4179'},adapter:{type:'string'},'allow-network':{type:'boolean'},'allow-browser':{type:'boolean'},packet:{type:'string'},report:{type:'string'},file:{type:'string'},url:{type:'string'},inventory:{type:'string'},skill:{type:'string'},dest:{type:'string'},stack:{type:'string'},'render-mode':{type:'string'},symptom:{type:'string'},category:{type:'string'},package:{type:'string'},context:{type:'string'},application:{type:'string'},'target-url':{type:'string'},before:{type:'string'},after:{type:'string'},method:{type:'string'},locale:{type:'string',default:'en'},queries:{type:'string'},result:{type:'string'},model:{type:'string'},endpoint:{type:'string',default:'http://127.0.0.1:11434'},'max-tokens':{type:'string',default:'2048'},robots:{type:'string'},sitemap:{type:'string'},'site-url':{type:'string'},pages:{type:'string'},glossary:{type:'string'},dir:{type:'string'},format:{type:'string',default:'json'},preset:{type:'string',default:'saas'},'max-pages':{type:'string',default:'50'},'max-depth':{type:'string',default:'3'},'max-bytes':{type:'string',default:'2097152'},'crawl-delay':{type:'string',default:'100'},concurrency:{type:'string',default:'3'},'no-robots':{type:'boolean'},'no-sitemap':{type:'boolean'},'no-retain-html':{type:'boolean'},'check-outlinks':{type:'boolean'},'max-outlinks':{type:'string',default:'200'},'per-host-delay':{type:'string',default:'300'},'render-js':{type:'boolean'},'max-render-pages':{type:'string',default:'25'},save:{type:'boolean'},id:{type:'string'},status:{type:'string'},origin:{type:'string'},routes:{type:'string'},crawled:{type:'string'},provider:{type:'string',default:'google'},mode:{type:'string',default:'questions'},seed:{type:'string'},strategy:{type:'string',default:'mobile'},domain:{type:'string'},location:{type:'string',default:'2840'},action:{type:'string',default:'volumes'},'api-key':{type:'string'},'dom-file':{type:'string'},'min-overlap':{type:'string',default:'3'},'max-urls':{type:'string',default:'50000'}}});
+ const {values,positionals}=parseArgs({args,allowPositionals:true,options:{help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},case:{type:'string'},all:{type:'boolean'},variant:{type:'string',default:'both'},output:{type:'string'},port:{type:'string',default:'4179'},adapter:{type:'string'},'allow-network':{type:'boolean'},'allow-browser':{type:'boolean'},packet:{type:'string'},report:{type:'string'},file:{type:'string'},url:{type:'string'},inventory:{type:'string'},skill:{type:'string'},dest:{type:'string'},stack:{type:'string'},'render-mode':{type:'string'},symptom:{type:'string'},category:{type:'string'},package:{type:'string'},context:{type:'string'},application:{type:'string'},'target-url':{type:'string'},before:{type:'string'},after:{type:'string'},method:{type:'string'},locale:{type:'string',default:'en'},queries:{type:'string'},result:{type:'string'},model:{type:'string'},endpoint:{type:'string',default:'http://127.0.0.1:11434'},'max-tokens':{type:'string',default:'2048'},robots:{type:'string'},sitemap:{type:'string'},'site-url':{type:'string'},pages:{type:'string'},glossary:{type:'string'},dir:{type:'string'},format:{type:'string',default:'json'},preset:{type:'string',default:'saas'},'max-pages':{type:'string',default:'50'},'max-depth':{type:'string',default:'3'},'max-bytes':{type:'string',default:'2097152'},'crawl-delay':{type:'string',default:'100'},concurrency:{type:'string',default:'3'},'no-robots':{type:'boolean'},'no-sitemap':{type:'boolean'},'no-retain-html':{type:'boolean'},'check-outlinks':{type:'boolean'},'max-outlinks':{type:'string',default:'200'},'per-host-delay':{type:'string',default:'300'},extract:{type:'string'},'extract-file':{type:'string'},gsc:{type:'string'},logs:{type:'string'},'render-js':{type:'boolean'},'max-render-pages':{type:'string',default:'25'},save:{type:'boolean'},id:{type:'string'},status:{type:'string'},origin:{type:'string'},routes:{type:'string'},crawled:{type:'string'},provider:{type:'string',default:'google'},mode:{type:'string',default:'questions'},seed:{type:'string'},strategy:{type:'string',default:'mobile'},domain:{type:'string'},location:{type:'string',default:'2840'},action:{type:'string',default:'volumes'},'api-key':{type:'string'},'dom-file':{type:'string'},'min-overlap':{type:'string',default:'3'},'max-urls':{type:'string',default:'50000'}}});
  if(values.version||command==='version'){console.log(`reproleaf ${version}`);process.exit(0);}
  if(values.help||command==='help'){
   console.log([
@@ -33,8 +53,10 @@ try{
    'Crawling, Monitoring & Workspace:',
    '  npx reproleaf ui [--port 4179] [--dir <path>] [--allow-network]',
    '  npx reproleaf generate llms|redirects|schema|all --file <crawl.json>|--id <snapshotId> [--format nginx|htaccess|wp|json] [--output <file|dir>]',
-   '  npx reproleaf crawl <url> --allow-network [--max-pages 50] [--no-retain-html] [--render-js] [--save] [--format json|html|csv|jsonl|sarif|inventory] [--output <file>]',
+   '  npx reproleaf crawl <url> --allow-network [--max-pages 50] [--extract <spec>] [--extract-file <rules.json>] [--no-retain-html] [--render-js] [--save] [--format json|html|csv|jsonl|sarif|inventory] [--output <file>]',
    '  npx reproleaf outlinks <url> --allow-network | --file <crawl.json> --allow-network [--max-outlinks 200] [--per-host-delay 300]',
+   '  npx reproleaf duplicates --file <crawl.json>',
+   '  npx reproleaf reconcile --crawled <crawl.json> [--sitemap <sitemap.xml>] [--gsc <gsc.csv>] [--logs <access.log>]',
    '  npx reproleaf report --file <crawl.json> [--format html|csv|jsonl|sarif|inventory] [--output <file>]',
    '  npx reproleaf pagerank --file <crawl.json>',
    '  npx reproleaf workspace list | show --id <id> | save --file <crawl.json> | task --id <id> --status <status>',
@@ -496,6 +518,7 @@ try{
   if(!values['allow-network'])throw Error('Site audit requires explicit --allow-network flag.');
   const hasFlag=flag=>process.argv.some(a=>a===flag||a.startsWith(`${flag}=`));
   const {runSiteAudit}=await import('./site-audit.mjs');
+  const extractors=await resolveExtractors(values);
   let workspaceHandle=null;
   if(values.save){
    const {openWorkspaceDb}=await import('./workspace-store.mjs');
@@ -513,6 +536,7 @@ try{
     respectRobots:!values['no-robots'],
     followSitemaps:!values['no-sitemap'],
     ...(values['no-retain-html']?{retainHtml:false}:{}),
+    ...(extractors?.length?{extractors}:{}),
     checkOutlinks:Boolean(values['check-outlinks']),
     maxOutlinks:Number(values['max-outlinks']),
     renderJs:Boolean(values['render-js']),
@@ -571,6 +595,7 @@ try{
   if(!targetUrl)throw Error('Use crawl <url> --allow-network [--max-pages 50] [--max-depth 3] [--concurrency 3] [--no-retain-html] [--render-js] [--save] [--format json|html|csv|jsonl|sarif|inventory] [--output <file>]');
   if(!values['allow-network'])throw Error('Live crawl requires explicit --allow-network flag.');
   const {crawlSite}=await import('./live-crawler.mjs');
+  const extractors=await resolveExtractors(values);
   let workspaceHandle=null;
   if(values.save){
    const {openWorkspaceDb}=await import('./workspace-store.mjs');
@@ -589,6 +614,7 @@ try{
     respectRobots:!values['no-robots'],
     followSitemaps:!values['no-sitemap'],
     ...(values['no-retain-html']?{retainHtml:false}:{}),
+    ...(extractors?.length?{extractors}:{}),
     renderJs:Boolean(values['render-js']),
     maxRenderPages:Number(values['max-render-pages'])
    },workspaceHandle?{streamDb:workspaceHandle.db}:{});
@@ -1090,6 +1116,38 @@ try{
     }else console.log(JSON.stringify(all,null,2));
    }
   }
+ }
+ else if(command==='duplicates'){
+  if(!values.file)throw Error('Use duplicates --file <crawl.json> [--output <file>]');
+  const {writeFile}=await import('node:fs/promises');
+  const {findNearDuplicatePages}=await import('./near-duplicates.mjs');
+  const raw=await readBoundedText(values.file,52428800);
+  const crawlData=JSON.parse(raw);
+  const result=findNearDuplicatePages({pages:crawlData.pages||[]});
+  const payload=JSON.stringify(result,null,2);
+  if(values.output)await writeFile(values.output,payload,'utf8');
+  console.log(payload);
+  if(!result.ok)process.exitCode=1;
+ }
+ else if(command==='reconcile'){
+  const crawlFile=values.crawled||values.file;
+  if(!crawlFile)throw Error('Use reconcile --crawled <crawl.json> [--sitemap <sitemap.xml>] [--gsc <gsc.csv>] [--logs <access.log>] [--output <file>]');
+  const {writeFile}=await import('node:fs/promises');
+  const {reconcileSeoSources}=await import('./reconcile-audit.mjs');
+  const crawlData=JSON.parse(await readBoundedText(crawlFile,52428800));
+  const sitemapXml=values.sitemap?await readBoundedText(values.sitemap,10485760):undefined;
+  const gscCsv=values.gsc?await readBoundedText(values.gsc,10485760):undefined;
+  const logText=values.logs?await readBoundedText(values.logs,10485760):undefined;
+  const result=reconcileSeoSources({
+   crawl:crawlData,
+   ...(sitemapXml!==undefined?{sitemapXml}:{}),
+   ...(gscCsv!==undefined?{gscCsv}:{}),
+   ...(logText!==undefined?{logText}:{})
+  });
+  const payload=JSON.stringify(result,null,2);
+  if(values.output)await writeFile(values.output,payload,'utf8');
+  console.log(payload);
+  if(!result.ok)process.exitCode=1;
  }
  else throw Error('Unknown command');
 }catch(error){console.error(error.message);process.exitCode=1;}

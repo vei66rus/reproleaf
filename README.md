@@ -50,6 +50,8 @@ Public read-only hosted MCP gateway (no installation required): `https://evolkov
 | Auto-generated fix patches (`llms.txt`, `nginx`, `.htaccess`, JSON-LD) | Built-in (`npx reproleaf generate` + `Copy fix`) | Manual export only | Manual export only |
 | JS Rendering & Core Web Vitals (`--render-js` LCP/CLS/JS weight) | Built-in (Playwright + hydration diff) | Chrome headless (Paid) | Built-in |
 | Live SERP Top-10 & AI Overview brief (no proxies) | Chrome MV3 extension (`Copy SERP Brief`) | Manual export only | Manual / API |
+| Custom CSS/Regex extraction & SimHash near-duplicates | Built-in (`--extract`, `duplicates`) | Paid only | Custom extraction (Paid) |
+| 4-Source Reconciliation (`Crawl x Sitemap x GSC x Logs`) | Built-in (`npx reproleaf reconcile`) | API integrations (Paid) | Built-in |
 | Internal PageRank & orphan detection | Built-in | Post-crawl (Paid only) | Built-in |
 | GEO: `llms.txt`, AI crawler split & non-JS check | Built-in | Partial custom extraction | Limited |
 | Local MCP Server (Claude / Cursor / Codex) | Built-in (`46+` tools) | No | No |

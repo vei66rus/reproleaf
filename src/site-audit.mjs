@@ -6,6 +6,7 @@ import {auditAiCrawlerAccess} from './ai-crawler-audit.mjs';
 import {auditLlmsTxt} from './llms-txt.mjs';
 import {auditJsonLd} from './schema-audit.mjs';
 import {auditOutboundLinks} from './outlinks-audit.mjs';
+import {extractionRulesArraySchema} from './custom-extraction.mjs';
 import {version} from './version.mjs';
 
 export const siteAuditSchema=z.object({
@@ -18,6 +19,7 @@ export const siteAuditSchema=z.object({
  respectRobots:z.boolean().default(true),
  followSitemaps:z.boolean().default(true),
  retainHtml:z.boolean().optional(),
+ extractors:extractionRulesArraySchema.optional(),
  checkOutlinks:z.boolean().default(false),
  maxOutlinks:z.number().int().min(1).max(5000).default(200),
  renderJs:z.boolean().default(false),
@@ -182,6 +184,7 @@ export function buildSiteAuditReport({crawl,robotsTxt='',llmsTxt='',llmsStatus=n
  const rawIssues=[
   ...(safeCrawl.profile?.findings||[]).map(f=>({...f,source:'crawl-profile'})),
   ...(safeCrawl.anomalies?.findings||[]).map(f=>({...f,source:'crawl-anomalies'})),
+  ...(safeCrawl.nearDuplicates?.findings||[]).map(f=>({...f,source:'near-duplicates'})),
   ...(safeCrawl.renderDiff?.findings||[]).map(f=>({...f,source:'render-diff'})),
   ...(outlinks?.findings||[]).map(f=>({...f,source:'outlinks'})),
   ...(aiCrawler.findings||[]).map(f=>({...f,url:f.url||startUrl,source:'ai-crawler'})),
@@ -252,6 +255,7 @@ export function buildSiteAuditReport({crawl,robotsTxt='',llmsTxt='',llmsStatus=n
     orphans:(linkEquity.orphanPages||[]).slice(0,20)
    },
    ...(outlinks?{outlinks:outlinks.summary}:{}),
+   ...(safeCrawl.nearDuplicates?.summary?{nearDuplicates:safeCrawl.nearDuplicates.summary}:{}),
    topIssues
   }
  };
@@ -270,6 +274,7 @@ export async function runSiteAudit(rawInput,runtime={}){
   respectRobots:input.respectRobots,
   followSitemaps:input.followSitemaps,
   ...(input.retainHtml!==undefined?{retainHtml:input.retainHtml}:{}),
+  ...(input.extractors?.length?{extractors:input.extractors}:{}),
   renderJs:input.renderJs,
   maxRenderPages:input.maxRenderPages,
   timeoutMs:input.timeoutMs,

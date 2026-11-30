@@ -24,28 +24,45 @@ function collectAllFindings(crawl){
  const findings=[];
  for(const f of crawl.profile?.findings||[])findings.push({...f,source:'profile'});
  for(const f of crawl.anomalies?.findings||[])findings.push({...f,source:'anomalies'});
+ for(const f of crawl.nearDuplicates?.findings||[])findings.push({...f,source:'nearDuplicates'});
  for(const f of crawl.renderDiff?.findings||[])findings.push({...f,source:'renderDiff'});
  for(const f of crawl.outlinks?.findings||[])findings.push({...f,source:'outlinks'});
  return findings;
 }
 
 export function exportCrawlCsv(crawl){
- const columns=['url','final_url','depth','status','ttfb_ms','word_count','title','description','h1','canonical','internal_links','external_links','x_robots_tag'];
- const rows=(crawl.pages||[]).map(p=>[
-  p.url||'',
-  p.finalUrl||p.url||'',
-  p.depth??0,
-  p.status??0,
-  p.ttfbMs??0,
-  p.wordCount??0,
-  p.title||'',
-  p.description||'',
-  Array.isArray(p.h1)?p.h1.join(' | '):(p.h1||''),
-  p.canonical||'',
-  Array.isArray(p.internalLinks)?p.internalLinks.length:0,
-  Array.isArray(p.externalLinks)?p.externalLinks.length:0,
-  p.xRobotsTag||''
- ]);
+ const extractKeys=[];
+ const seenKeys=new Set();
+ for(const p of crawl.pages||[]){
+  if(p.extracted&&typeof p.extracted==='object'){
+   for(const k of Object.keys(p.extracted)){
+    if(!seenKeys.has(k)){seenKeys.add(k);extractKeys.push(k);}
+   }
+  }
+ }
+ const columns=['url','final_url','depth','status','ttfb_ms','word_count','title','description','h1','canonical','internal_links','external_links','x_robots_tag',...extractKeys.map(k=>`extract_${k}`)];
+ const rows=(crawl.pages||[]).map(p=>{
+  const extVals=extractKeys.map(k=>{
+   const val=p.extracted&&Object.hasOwn(p.extracted,k)?p.extracted[k]:'';
+   return Array.isArray(val)?val.join(' | '):(val??'');
+  });
+  return [
+   p.url||'',
+   p.finalUrl||p.url||'',
+   p.depth??0,
+   p.status??0,
+   p.ttfbMs??0,
+   p.wordCount??0,
+   p.title||'',
+   p.description||'',
+   Array.isArray(p.h1)?p.h1.join(' | '):(p.h1||''),
+   p.canonical||'',
+   Array.isArray(p.internalLinks)?p.internalLinks.length:0,
+   Array.isArray(p.externalLinks)?p.externalLinks.length:0,
+   p.xRobotsTag||'',
+   ...extVals
+  ];
+ });
  return '\uFEFF'+[columns,...rows].map(row=>row.map(csvCell).join(';')).join('\r\n')+'\r\n';
 }
 
@@ -202,6 +219,20 @@ ${topPrRows?`<h3>Top Pages by Internal PageRank</h3><table><thead><tr><th>URL</t
 `;
  }
 
+ let dupSectionHtml='';
+ const exactGroups=crawl.nearDuplicates?.exactDuplicateGroups||[];
+ const nearClusters=crawl.nearDuplicates?.nearDuplicateClusters||[];
+ if(exactGroups.length+nearClusters.length>0){
+  const dupRows=[
+   ...exactGroups.map(g=>`<tr><td><span class="badge badge-error">EXACT</span></td><td>100%</td><td>${escapeHtml(g.count)}</td><td>${g.urls.slice(0,5).map(u=>escapeHtml(u)).join('<br>')}</td></tr>`),
+   ...nearClusters.map(c=>`<tr><td><span class="badge badge-warning">NEAR</span></td><td>${escapeHtml(c.minSimilarityPct)}-${escapeHtml(c.avgSimilarityPct)}%</td><td>${escapeHtml(c.count)}</td><td>${c.urls.slice(0,5).map(u=>escapeHtml(u)).join('<br>')}</td></tr>`)
+  ].join('');
+  dupSectionHtml=`
+<h2>Exact &amp; Near-Duplicate Content Clusters (${exactGroups.length + nearClusters.length})</h2>
+<table><thead><tr><th>Type</th><th>Similarity</th><th>Pages</th><th>Sample URLs</th></tr></thead><tbody>${dupRows}</tbody></table>
+`;
+ }
+
  return `<!doctype html>
 <html lang="en">
 <head>
@@ -245,6 +276,7 @@ th[data-sort-col]{cursor:pointer;user-select:none}
 <div class="kpis">${kpis.map(([label,val])=>`<div class="kpi"><span class="kpi-label">${escapeHtml(label)}</span><div class="kpi-value">${escapeHtml(val)}</div></div>`).join('')}</div>
 ${auditSectionHtml}
 ${outlinksSectionHtml}
+${dupSectionHtml}
 ${renderSectionHtml}
 ${fixesSectionHtml}
 <h2>Findings (${findings.length})</h2>

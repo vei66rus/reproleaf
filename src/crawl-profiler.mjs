@@ -14,6 +14,13 @@ const crawledPageProfileSchema=z.object({
  xRobotsTag:z.string().default(''),
  cacheControl:z.string().default(''),
  strictTransportSecurity:z.string().default(''),
+ contentSecurityPolicy:z.string().default(''),
+ xFrameOptions:z.string().default(''),
+ referrerPolicy:z.string().default(''),
+ imagesCount:z.number().int().nonnegative().default(0),
+ missingAltCount:z.number().int().nonnegative().default(0),
+ missingImageDimensionsCount:z.number().int().nonnegative().default(0),
+ mixedContentUrls:z.array(z.string()).default([]),
  canonical:z.string().default(''),
  internalLinks:z.array(z.object({
   url:z.string(),
@@ -67,6 +74,11 @@ export function profileCrawlResult(rawCrawl,{slowTtfbMs=1000}={}){
  const slowPages=[];
  const xRobotsNoindex=[];
  const missingHsts=[];
+ const missingCsp=[];
+ const missingXFrame=[];
+ const mixedContentPages=[];
+ let totalMissingAltImages=0;
+ let missingAltPageCount=0;
  const noStoreCache=[];
  const redirectChains=[];
  const findings=[];
@@ -135,8 +147,32 @@ export function profileCrawlResult(rawCrawl,{slowTtfbMs=1000}={}){
    });
   }
 
-  if(page.url.startsWith('https://')&&!page.strictTransportSecurity){
+  const effectiveUrl=page.finalUrl||page.url;
+  if(effectiveUrl.startsWith('https://')&&!page.strictTransportSecurity){
    missingHsts.push(page.url);
+  }
+  if(page.status>=200&&page.status<300&&page.contentType.includes('html')){
+   if(!page.contentSecurityPolicy)missingCsp.push(page.url);
+   if(!page.xFrameOptions)missingXFrame.push(page.url);
+  }
+  if(effectiveUrl.startsWith('https://')&&page.mixedContentUrls.length>0){
+   mixedContentPages.push({url:page.url,mixedUrls:page.mixedContentUrls});
+   findings.push({
+    code:'HTTP_MIXED_CONTENT',
+    severity:'error',
+    url:page.url,
+    message:`HTTPS page loads ${page.mixedContentUrls.length} insecure http:// asset(s) (first: ${page.mixedContentUrls[0]}).`
+   });
+  }
+  if(page.missingAltCount>0){
+   missingAltPageCount+=1;
+   totalMissingAltImages+=page.missingAltCount;
+   findings.push({
+    code:'IMG_MISSING_ALT',
+    severity:'warning',
+    url:page.url,
+    message:`Page has ${page.missingAltCount} image(s) missing an alt attribute.`
+   });
   }
   if(page.status>=200&&page.status<300&&/\bno-store\b/i.test(page.cacheControl)){
    noStoreCache.push(page.url);
@@ -254,6 +290,11 @@ export function profileCrawlResult(rawCrawl,{slowTtfbMs=1000}={}){
    canonicalIssueCount:canonicalIssues.length,
    externalLinkCount:externalRefs.size,
    missingHstsCount:missingHsts.length,
+   missingCspCount:missingCsp.length,
+   missingXFrameCount:missingXFrame.length,
+   mixedContentPageCount:mixedContentPages.length,
+   missingAltPageCount,
+   totalMissingAltImages,
    noStoreCacheCount:noStoreCache.length
   },
   slowPages,
@@ -261,6 +302,7 @@ export function profileCrawlResult(rawCrawl,{slowTtfbMs=1000}={}){
   xRobotsNoindex,
   brokenInternalLinks,
   canonicalIssues,
+  mixedContentPages:mixedContentPages.slice(0,200),
   externalLinkTargets:[...externalRefs.entries()].slice(0,200).map(([url,donors])=>({url,donorsCount:donors.length,donors})),
   missingHsts:missingHsts.slice(0,200),
   findings
