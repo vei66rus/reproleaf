@@ -6,52 +6,52 @@ Local-first deterministic technical SEO, GEO (`llms.txt`, AI crawler access), Sc
 
 Online browser tools and GEO leaderboard (runs offline inside your browser tab, zero login required): [evolkov.tech/en/tools/geo-benchmark-leaderboard](https://evolkov.tech/en/tools/geo-benchmark-leaderboard).
 
+## Quickstart (30 Seconds)
+
+Run a complete technical SEO + GEO audit on any public site from your terminal (no signup or API keys required):
+
+```sh
+npx -y reproleaf audit https://example.com --allow-network --output report.html
+npx -y reproleaf --help
+```
+
+Or connect Reproleaf directly to **Claude Desktop, Cursor, Windsurf, VS Code, or Codex** as an MCP server:
+
+```json
+{
+  "mcpServers": {
+    "reproleaf": {
+      "command": "npx",
+      "args": ["-y", "reproleaf-mcp"]
+    }
+  }
+}
+```
+
+Public read-only hosted MCP gateway (no installation required): `https://evolkov.tech/mcp/reproleaf`.
+
+## What One Command Audits (`reproleaf audit`)
+
+- **Technical Crawl & Hygiene:** HTTP 2xx/3xx/4xx/5xx status codes, TTFB latency, redirect chains, canonical mismatches, missing or duplicate Titles / H1s / descriptions, thin content, and soft-404s.
+- **Internal Link Graph & PageRank:** Computes internal PageRank, CheiRank, click depth, and orphan pages with 0 internal inlinks (`--save` persists snapshots to local `.reproleaf/workspace.sqlite`).
+- **AI Search & GEO Readiness:** Evaluates `robots.txt` rules separately for AI search bots (`OAI-SearchBot`, `PerplexityBot`, `ClaudeBot`) vs training crawlers (`GPTBot`, `CCBot`), audits `/llms.txt` (rejecting SPA HTML fallbacks), inspects homepage non-JS word count, and validates Schema.org JSON-LD.
+- **Interactive HTML / CSV / SARIF Output:** Generates a standalone searchable, sortable HTML report with filter tabs, CSV download (formula-injection safe), or GitHub Code Scanning SARIF.
+
+## Reproleaf vs Desktop SEO Crawlers
+
+| Capability | Reproleaf (MIT / Free) | Screaming Frog (Free) | Screaming Frog / Sitebulb (Paid) |
+| --- | --- | --- | --- |
+| Technical crawl, status, metadata, canonicals | Yes (up to 500 URLs) | Up to 500 URLs | Unlimited |
+| Internal PageRank & orphan detection | Built-in | Post-crawl (Paid only) | Built-in |
+| GEO: `llms.txt`, AI crawler split & non-JS check | Built-in | Partial custom extraction | Limited |
+| Local MCP Server (Claude / Cursor / Codex) | Built-in (`46+` tools) | No | No |
+| GitHub Actions CI & SARIF export | Built-in | CLI headless (Paid) | No |
+| Offline browser tools & privacy | 100% local / client-side | Desktop local | Desktop local |
+| Cost | Free (`MIT`) | Free (500 URLs) | ~$259 / year |
+
 ## Version 2.3.1
 
-The XML inventory panel distinguishes a missing second sitemap from an observed zero difference. Short localized status values fit the existing metric layout; JSON report contracts are unchanged.
-
-## Version 2.3.0
-
-Five optional supplied-HTML inventory observations now join the existing report. Repeat checks for thirteen inventory observations require positive same-scope evidence; missing captures, omitted metadata and incomplete groups remain unverified. See the saved-crawl workflow and limits below. No new public browser runner or WordPress source capture is enabled.
-
-## Version 2.2.0
-
-Finding-only `diff` and `crawl-diff` reports retain disappeared observations as `unconfirmed`, not verified fixes. Missing pages, failed reads and unknown rule coverage cannot prove a correction. These commands return `verificationComplete: false`, `ok: false` and exit code 1 while coverage remains unconfirmed. `noObservedRegressions` describes only whether the supplied observations contain a newly detected regression; it is not a successful verification result.
-
-Source release candidate: dedicated GSC, keyword cleanup, access-log, authorship, supplied-page comparison, JSON-LD, social metadata, robots, redirect and hreflang panels, plus bounded local batch HTML review. Unknown inputs remain unknown; observed signals do not establish rankings, verified crawler identity or factual authority. The hosted gateway and public releases are versioned separately.
-
-Version 2.1.0 adds byte-aware HTML imports, optional inventory metadata observations, a saved-crawl inventory export, and editable nginx/Apache redirect drafts. Private server-project MCP context now retains the scope of the WordPress integration's per-URL/rule comparison. Finding-only CLI comparisons still cannot confirm corrections. The hosted gateway remains separately deployed.
-
-### Use a saved crawl in the browser workspace
-
-Convert an existing Node crawler JSON into the inventory format accepted by the main workspace's **Site inventory** mode:
-
-```sh
-node src/cli.mjs report --file crawl.json --format inventory --output inventory.json
-```
-
-Upload `inventory.json` in that mode. Conversion sends no requests and excludes raw HTML, headers and failed-request details. Observed final URLs, links and supported metadata remain available to the local analyzer. Paths and query strings remain in the file: review them before sharing. Multiple records with the same final URL require alias review before import. Distinct URLs such as `/a` and `/a/` that collide under the existing link graph's trailing-slash normalization are rejected, not merged.
-
-Only successful HTML responses contribute title, a single supplied H1, canonical and meta robots observations. Other responses contribute their supplied HTTP status. Missing fields remain unknown; the converter does not infer article type, locale, page text, link placement or whole-site coverage. A single exported sitemap contains URLs, so it cannot supply these content observations.
-
-### Review supplied HTML metadata in the existing workspace
-
-Open the main [SEO workspace](https://evolkov.tech/en/tools/reproleaf), select **Site inventory**, and upload or paste an inventory JSON. The existing three-page example now includes synthetic HTML facts. The separate source example `examples/blog-html-metadata-facts.json` demonstrates all five additional observations: empty title, empty description, advisory H1 count, multiple canonical elements and duplicate descriptions within one locale partition.
-
-To use your own saved Node crawl, convert it with the command above. Optional facts are extracted only when a successful HTML record includes its actual `html` body. Each facts capture is bounded to 1 MiB UTF-8, 20,000 DOM nodes and depth128. Raw HTML is excluded from the resulting inventory. Missing bodies, ambiguous/oversized descriptions, capture-limit failures and HTTP204/205/206 body-derived fields remain unknown. Status is retained; these responses cannot provide positive full-document recheck evidence. Explicit application/xhtml+xml records retain supplied legacy metadata, but new DOM facts are not processed because this adapter is an HTML parser, not an XML engine. Unsupported captures cannot establish positive body-derived recheck evidence. Existing WordPress saved-crawl projections do not provide these new HTML facts; their supported canonical/status observations continue unchanged.
-
-The HTML/schema/social panels keep their existing reports; they do not automatically turn an HTML upload into an inventory. A sitemap supplies URLs rather than proof that metadata is missing. No length score, mandatory single-H1 rule, Google snippet-use claim or ranking prediction is added.
-
-Run and repeat the inventory check locally:
-
-```sh
-node src/cli.mjs blog audit --inventory inventory.json > before.json
-# Re-export after an intentional change, keeping the same page scope.
-node src/cli.mjs blog audit --inventory updated-inventory.json > after.json
-node src/cli.mjs compare --before before.json --after after.json
-```
-
-Positive rechecks are scoped to the thirteen supported inventory observations. They require explicit same-scope evidence: omitted facts, failed captures, truncated reports and unknown target directives remain unverified. Duplicate rechecks recompute values across the complete locale partition. These are comparisons of supplied observations, not proof of source authenticity or cryptographic engine-version verification. Other finding-only diff commands remain unconfirmed as described above.
+Includes the unified `reproleaf audit` workflow, interactive HTML/CSV reports, and grouped CLI help alongside optional static-HTML inventory observations and XML sitemap comparison. See [CHANGELOG.md](CHANGELOG.md) for detailed release history (`2.1.0` – `2.3.1`) and saved-crawl inventory notes.
 
 ### Local static accessibility audit
 

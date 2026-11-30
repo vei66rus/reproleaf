@@ -1,5 +1,6 @@
 import {csvCell} from './csv-export.mjs';
 import {toSarifReport} from './sarif-export.mjs';
+import {version} from './version.mjs';
 
 function safeHttpHref(raw){
  try{
@@ -58,7 +59,7 @@ export function exportCrawlJsonl(crawl){
  return lines.join('\n')+'\n';
 }
 
-export function exportCrawlSarif(crawl,{toolVersion='1.0.0'}={}){
+export function exportCrawlSarif(crawl,{toolVersion=version}={}){
  const findingsByUrl=new Map();
  for(const f of collectAllFindings(crawl)){
   const target=f.url||(Array.isArray(f.urls)&&f.urls[0])||crawl.summary?.startUrl||'unknown';
@@ -75,6 +76,7 @@ export function exportCrawlHtml(crawl){
  const anomaliesSummary=crawl.anomalies?.summary||{};
  const findings=collectAllFindings(crawl);
  const pages=crawl.pages||[];
+ const audit=crawl.audit||null;
 
  const kpis=[
   ['Origin',summary.origin||'-'],
@@ -87,16 +89,50 @@ export function exportCrawlHtml(crawl){
   ['Duplicate groups',(anomaliesSummary.duplicateTitleGroups??0)+(anomaliesSummary.duplicateDescriptionGroups??0)+(anomaliesSummary.duplicateH1Groups??0)]
  ];
 
+ if(audit?.scores){
+  kpis.unshift(
+   ['Overall Score',`${audit.scores.overall}/100`],
+   ['Technical Score',`${audit.scores.technical}/100`],
+   ['GEO Score',`${audit.scores.geo}/100`],
+   ['Orphan Pages',audit.linkEquity?.summary?.orphanCount??0]
+  );
+ }
+
  const findingRows=findings.map(f=>{
   const target=f.url||(Array.isArray(f.urls)?f.urls.join(', '):'');
   return `<tr data-severity="${escapeHtml(f.severity||'info')}"><td><span class="badge badge-${escapeHtml(f.severity||'info')}">${escapeHtml(f.severity||'info')}</span></td><td><code>${escapeHtml(f.code)}</code></td><td>${escapeHtml(target)}</td><td>${escapeHtml(f.message)}</td></tr>`;
  }).join('');
 
+ const showPageRank=Boolean(audit)||pages.some(p=>typeof p.pageRank==='number');
  const pageRows=pages.map(p=>{
   const href=safeHttpHref(p.url);
   const urlCell=href?`<a href="${escapeHtml(href)}">${escapeHtml(p.url)}</a>`:escapeHtml(p.url);
-  return `<tr><td>${escapeHtml(p.status)}</td><td>${escapeHtml(p.depth)}</td><td>${escapeHtml(p.ttfbMs)} ms</td><td>${escapeHtml(p.wordCount)}</td><td>${urlCell}</td><td>${escapeHtml(p.title)}</td><td>${escapeHtml((p.h1||[])[0]||'')}</td></tr>`;
+  const h1Text=Array.isArray(p.h1)?(p.h1[0]||''):(p.h1||'');
+  const prCell=showPageRank?`<td data-val="${escapeHtml(p.pageRank??0)}">${escapeHtml(typeof p.pageRank==='number'?p.pageRank.toFixed(4):'-')}</td>`:'';
+  const bucket=p.status>=400?'4xx':(p.status>=300?'3xx':'2xx');
+  const thin=(p.status>=200&&p.status<300&&(p.wordCount??0)<150)?'1':'0';
+  return `<tr data-bucket="${bucket}" data-thin="${thin}" data-search="${escapeHtml(`${p.url||''} ${p.title||''} ${h1Text}`.toLowerCase())}"><td data-val="${escapeHtml(p.status??0)}">${escapeHtml(p.status)}</td><td data-val="${escapeHtml(p.depth??0)}">${escapeHtml(p.depth)}</td><td data-val="${escapeHtml(p.ttfbMs??0)}">${escapeHtml(p.ttfbMs)} ms</td><td data-val="${escapeHtml(p.wordCount??0)}">${escapeHtml(p.wordCount)}</td>${prCell}<td>${urlCell}</td><td>${escapeHtml(p.title)}</td><td>${escapeHtml(h1Text)}</td></tr>`;
  }).join('');
+
+ let auditSectionHtml='';
+ if(audit){
+  const llmsLabel=audit.geo?.llmsTxt?.soft404
+   ?'HTML Fallback (soft-404)'
+   :(audit.geo?.llmsTxt?.present?(audit.geo.llmsTxt.valid?'Valid':'Invalid'):'Missing');
+  const searchBlocked=audit.geo?.aiCrawler?.blockedSearchBots||[];
+  const botText=searchBlocked.length?`Blocked: ${searchBlocked.join(', ')}`:'Search bots allowed';
+  const topPrRows=(audit.linkEquity?.topPages||[]).slice(0,8).map(node=>`<tr><td>${escapeHtml(node.url)}</td><td>${escapeHtml(node.pageRank)}</td><td>${escapeHtml(node.inDegree)}</td><td>${escapeHtml(node.outDegree)}</td><td>${escapeHtml(node.clickDepth??'-')}</td></tr>`).join('');
+  auditSectionHtml=`
+<h2>GEO &amp; AI Search Readiness</h2>
+<div class="kpis">
+<div class="kpi"><span class="kpi-label">/llms.txt</span><div class="kpi-value">${escapeHtml(llmsLabel)}</div></div>
+<div class="kpi"><span class="kpi-label">AI Search Bots</span><div class="kpi-value">${escapeHtml(botText)}</div></div>
+<div class="kpi"><span class="kpi-label">Homepage Non-JS Words</span><div class="kpi-value">${escapeHtml(audit.geo?.aiCrawler?.visibleWordsNoJs??'-')}</div></div>
+<div class="kpi"><span class="kpi-label">Homepage JSON-LD</span><div class="kpi-value">${escapeHtml(audit.geo?.schema?.hasJsonLd?`${audit.geo.schema.entities} entities`:'None detected')}</div></div>
+</div>
+${topPrRows?`<h3>Top Pages by Internal PageRank</h3><table><thead><tr><th>URL</th><th>PageRank</th><th>Inlinks</th><th>Outlinks</th><th>Click Depth</th></tr></thead><tbody>${topPrRows}</tbody></table>`:''}
+`;
+ }
 
  return `<!doctype html>
 <html lang="en">
@@ -109,16 +145,20 @@ body{margin:0;padding:24px;font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto
 .wrap{max-width:1280px;margin:0 auto}
 h1{font-size:22px;margin:0 0 8px}
 h2{font-size:17px;margin:28px 0 12px}
+h3{font-size:15px;margin:20px 0 10px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:16px 0 24px}
 .kpi{background:#fff;border:1px solid #e2e2dd;border-radius:8px;padding:12px 14px}
 .kpi-label{font-size:12px;color:#666;display:block}
 .kpi-value{font-size:20px;font-weight:600;margin-top:4px;word-break:break-word}
+.toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
 .filters{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
-.filters button{border:1px solid #d4d4ce;background:#fff;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:13px}
+.filters button,.action-btn{border:1px solid #d4d4ce;background:#fff;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:13px}
 .filters button[aria-pressed="true"]{background:#171717;color:#fff;border-color:#171717}
+.search-input{border:1px solid #d4d4ce;border-radius:6px;padding:6px 10px;font-size:13px;min-width:260px;background:#fff}
 table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e2e2dd;font-size:13px}
 th,td{padding:8px 10px;border-bottom:1px solid #ecece7;text-align:left;vertical-align:top;word-break:break-word}
 th{background:#fafaf8;font-weight:600}
+th[data-sort-col]{cursor:pointer;user-select:none}
 .badge{display:inline-block;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:600;text-transform:uppercase}
 .badge-error{background:#fde8e8;color:#9b1c1c}
 .badge-warning{background:#fef3c7;color:#92400e}
@@ -130,6 +170,7 @@ th{background:#fafaf8;font-weight:600}
 <h1>Reproleaf Crawl Report</h1>
 <p>Target: <strong>${escapeHtml(summary.startUrl||summary.origin||'Unknown')}</strong></p>
 <div class="kpis">${kpis.map(([label,val])=>`<div class="kpi"><span class="kpi-label">${escapeHtml(label)}</span><div class="kpi-value">${escapeHtml(val)}</div></div>`).join('')}</div>
+${auditSectionHtml}
 <h2>Findings (${findings.length})</h2>
 <div class="filters">
 <button type="button" data-filter="all" aria-pressed="true">All (${findings.length})</button>
@@ -139,7 +180,20 @@ th{background:#fafaf8;font-weight:600}
 </div>
 <table><thead><tr><th>Severity</th><th>Code</th><th>URL</th><th>Message</th></tr></thead><tbody id="findings-body">${findingRows||'<tr><td colspan="4">No findings detected.</td></tr>'}</tbody></table>
 <h2>Crawled Pages (${pages.length})</h2>
-<table><thead><tr><th>Status</th><th>Depth</th><th>TTFB</th><th>Words</th><th>URL</th><th>Title</th><th>H1</th></tr></thead><tbody>${pageRows}</tbody></table>
+<div class="toolbar">
+<div class="filters" style="margin-bottom:0">
+<button type="button" data-page-filter="all" aria-pressed="true">All (${pages.length})</button>
+<button type="button" data-page-filter="2xx" aria-pressed="false">2xx</button>
+<button type="button" data-page-filter="3xx" aria-pressed="false">3xx</button>
+<button type="button" data-page-filter="4xx" aria-pressed="false">4xx/5xx</button>
+<button type="button" data-page-filter="thin" aria-pressed="false">Thin (&lt;150w)</button>
+</div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+<input type="search" id="page-search" class="search-input" placeholder="Search URL, title, or H1...">
+<button type="button" id="download-csv" class="action-btn">Download CSV</button>
+</div>
+</div>
+<table id="pages-table"><thead><tr><th data-sort-col="0" data-sort-type="num">Status</th><th data-sort-col="1" data-sort-type="num">Depth</th><th data-sort-col="2" data-sort-type="num">TTFB</th><th data-sort-col="3" data-sort-type="num">Words</th>${showPageRank?'<th data-sort-col="4" data-sort-type="num">PageRank</th>':''}<th data-sort-col="${showPageRank?5:4}" data-sort-type="text">URL</th><th data-sort-col="${showPageRank?6:5}" data-sort-type="text">Title</th><th data-sort-col="${showPageRank?7:6}" data-sort-type="text">H1</th></tr></thead><tbody id="pages-body">${pageRows}</tbody></table>
 </div>
 <script>
 document.querySelectorAll('[data-filter]').forEach(function(btn){
@@ -151,13 +205,85 @@ document.querySelectorAll('[data-filter]').forEach(function(btn){
   });
  });
 });
+(function(){
+ var activePageFilter='all';
+ var searchInput=document.getElementById('page-search');
+ var pagesBody=document.getElementById('pages-body');
+ function applyPageFilters(){
+  var q=(searchInput&&searchInput.value||'').trim().toLowerCase();
+  if(!pagesBody)return;
+  pagesBody.querySelectorAll('tr').forEach(function(row){
+   var bucket=row.getAttribute('data-bucket')||'';
+   var thin=row.getAttribute('data-thin')==='1';
+   var matchFilter=activePageFilter==='all'||(activePageFilter==='thin'?thin:bucket===activePageFilter);
+   var matchQuery=!q||(row.getAttribute('data-search')||'').indexOf(q)!==-1;
+   row.hidden=!(matchFilter&&matchQuery);
+  });
+ }
+ document.querySelectorAll('[data-page-filter]').forEach(function(btn){
+  btn.addEventListener('click',function(){
+   activePageFilter=btn.getAttribute('data-page-filter')||'all';
+   document.querySelectorAll('[data-page-filter]').forEach(function(b){b.setAttribute('aria-pressed',b===btn?'true':'false');});
+   applyPageFilters();
+  });
+ });
+ if(searchInput)searchInput.addEventListener('input',applyPageFilters);
+ var sortDir={};
+ document.querySelectorAll('#pages-table th[data-sort-col]').forEach(function(th){
+  th.addEventListener('click',function(){
+   if(!pagesBody)return;
+   var col=Number(th.getAttribute('data-sort-col'));
+   var type=th.getAttribute('data-sort-type')||'text';
+   sortDir[col]=!sortDir[col];
+   var asc=sortDir[col];
+   var rows=Array.prototype.slice.call(pagesBody.querySelectorAll('tr'));
+   rows.sort(function(a,b){
+    var ca=a.children[col],cb=b.children[col];
+    if(type==='num'){
+     var na=Number(ca&&ca.getAttribute('data-val')||(ca&&ca.textContent)||0);
+     var nb=Number(cb&&cb.getAttribute('data-val')||(cb&&cb.textContent)||0);
+     return asc?na-nb:nb-na;
+    }
+    var ta=(ca&&ca.textContent||'').trim().toLowerCase();
+    var tb=(cb&&cb.textContent||'').trim().toLowerCase();
+    return asc?ta.localeCompare(tb):tb.localeCompare(ta);
+   });
+   rows.forEach(function(r){pagesBody.appendChild(r);});
+  });
+ });
+ var csvBtn=document.getElementById('download-csv');
+ if(csvBtn){
+  csvBtn.addEventListener('click',function(){
+   var safeCell=function(v){
+    var s=String(v==null?'':v);
+    if(/^[=+\-@\t\r]/.test(s))s="'"+s;
+    return '"'+s.replaceAll('"','""')+'"';
+   };
+   var table=document.getElementById('pages-table');
+   if(!table)return;
+   var lines=[];
+   table.querySelectorAll('tr').forEach(function(tr){
+    if(tr.hidden)return;
+    var cells=Array.prototype.slice.call(tr.children).map(function(c){return safeCell(c.textContent.trim());});
+    lines.push(cells.join(';'));
+   });
+   var blob=new Blob(['\uFEFF'+lines.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8;'});
+   var url=URL.createObjectURL(blob);
+   var a=document.createElement('a');
+   a.href=url;
+   a.download='reproleaf-pages.csv';
+   a.click();
+   setTimeout(function(){URL.revokeObjectURL(url);},1000);
+  });
+ }
+})();
 </script>
 </body>
 </html>
 `;
 }
 
-export function exportCrawlReport(crawl,{format='html',toolVersion='1.0.0'}={}){
+export function exportCrawlReport(crawl,{format='html',toolVersion=version}={}){
  if(format==='html')return {format:'html',contentType:'text/html; charset=utf-8',body:exportCrawlHtml(crawl)};
  if(format==='csv')return {format:'csv',contentType:'text/csv; charset=utf-8',body:exportCrawlCsv(crawl)};
  if(format==='jsonl')return {format:'jsonl',contentType:'application/x-ndjson; charset=utf-8',body:exportCrawlJsonl(crawl)};

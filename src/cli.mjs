@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 import {parseArgs} from 'node:util';
 import {catalog,getCase} from './catalog.mjs';
-const [command='help',...args]=process.argv.slice(2);
+import {version} from './version.mjs';
+const [rawCommand='help',...rawArgs]=process.argv.slice(2);
+const command=(rawCommand==='--help'||rawCommand==='-h')?'help':((rawCommand==='--version'||rawCommand==='-v')?'version':rawCommand);
+const args=rawCommand.startsWith('-')?rawArgs:rawArgs;
 async function readMetadata(file){
  const {open}=await import('node:fs/promises');const handle=await open(file,'r');
  try{
@@ -13,8 +16,64 @@ async function readMetadata(file){
  }finally{await handle.close();}
 }
 try{
- const {values,positionals}=parseArgs({args,allowPositionals:true,options:{case:{type:'string'},all:{type:'boolean'},variant:{type:'string',default:'both'},output:{type:'string'},port:{type:'string',default:'4179'},adapter:{type:'string'},'allow-network':{type:'boolean'},'allow-browser':{type:'boolean'},packet:{type:'string'},report:{type:'string'},file:{type:'string'},url:{type:'string'},inventory:{type:'string'},skill:{type:'string'},dest:{type:'string'},stack:{type:'string'},'render-mode':{type:'string'},symptom:{type:'string'},category:{type:'string'},package:{type:'string'},context:{type:'string'},application:{type:'string'},'target-url':{type:'string'},before:{type:'string'},after:{type:'string'},method:{type:'string'},locale:{type:'string',default:'en'},queries:{type:'string'},result:{type:'string'},model:{type:'string'},endpoint:{type:'string',default:'http://127.0.0.1:11434'},'max-tokens':{type:'string',default:'2048'},robots:{type:'string'},sitemap:{type:'string'},'site-url':{type:'string'},pages:{type:'string'},glossary:{type:'string'},dir:{type:'string'},format:{type:'string',default:'json'},preset:{type:'string',default:'saas'},'max-pages':{type:'string',default:'50'},'max-depth':{type:'string',default:'3'},'max-bytes':{type:'string',default:'2097152'},'crawl-delay':{type:'string',default:'100'},concurrency:{type:'string',default:'3'},'no-robots':{type:'boolean'},'no-sitemap':{type:'boolean'},'render-js':{type:'boolean'},'max-render-pages':{type:'string',default:'25'},save:{type:'boolean'},id:{type:'string'},status:{type:'string'},origin:{type:'string'},routes:{type:'string'},crawled:{type:'string'},provider:{type:'string',default:'google'},mode:{type:'string',default:'questions'},seed:{type:'string'},strategy:{type:'string',default:'mobile'},domain:{type:'string'},location:{type:'string',default:'2840'},action:{type:'string',default:'volumes'},'api-key':{type:'string'},'dom-file':{type:'string'},'min-overlap':{type:'string',default:'3'},'max-urls':{type:'string',default:'50000'}}});
- if(command==='list'){console.log(JSON.stringify(catalog,null,2));}
+ const {values,positionals}=parseArgs({args,allowPositionals:true,options:{help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},case:{type:'string'},all:{type:'boolean'},variant:{type:'string',default:'both'},output:{type:'string'},port:{type:'string',default:'4179'},adapter:{type:'string'},'allow-network':{type:'boolean'},'allow-browser':{type:'boolean'},packet:{type:'string'},report:{type:'string'},file:{type:'string'},url:{type:'string'},inventory:{type:'string'},skill:{type:'string'},dest:{type:'string'},stack:{type:'string'},'render-mode':{type:'string'},symptom:{type:'string'},category:{type:'string'},package:{type:'string'},context:{type:'string'},application:{type:'string'},'target-url':{type:'string'},before:{type:'string'},after:{type:'string'},method:{type:'string'},locale:{type:'string',default:'en'},queries:{type:'string'},result:{type:'string'},model:{type:'string'},endpoint:{type:'string',default:'http://127.0.0.1:11434'},'max-tokens':{type:'string',default:'2048'},robots:{type:'string'},sitemap:{type:'string'},'site-url':{type:'string'},pages:{type:'string'},glossary:{type:'string'},dir:{type:'string'},format:{type:'string',default:'json'},preset:{type:'string',default:'saas'},'max-pages':{type:'string',default:'50'},'max-depth':{type:'string',default:'3'},'max-bytes':{type:'string',default:'2097152'},'crawl-delay':{type:'string',default:'100'},concurrency:{type:'string',default:'3'},'no-robots':{type:'boolean'},'no-sitemap':{type:'boolean'},'render-js':{type:'boolean'},'max-render-pages':{type:'string',default:'25'},save:{type:'boolean'},id:{type:'string'},status:{type:'string'},origin:{type:'string'},routes:{type:'string'},crawled:{type:'string'},provider:{type:'string',default:'google'},mode:{type:'string',default:'questions'},seed:{type:'string'},strategy:{type:'string',default:'mobile'},domain:{type:'string'},location:{type:'string',default:'2840'},action:{type:'string',default:'volumes'},'api-key':{type:'string'},'dom-file':{type:'string'},'min-overlap':{type:'string',default:'3'},'max-urls':{type:'string',default:'50000'}}});
+ if(values.version||command==='version'){console.log(`reproleaf ${version}`);process.exit(0);}
+ if(values.help||command==='help'){
+  console.log([
+   `Reproleaf ${version} — Local-first Technical SEO, GEO & MCP Toolkit`,
+   '',
+   'Quickstart:',
+   '  npx reproleaf audit <url> --allow-network [--max-pages 100] [--output report.html] [--save]',
+   '  npx reproleaf --version | --help',
+   '  npx -y reproleaf-mcp',
+   '',
+   'Crawling, Monitoring & Workspace:',
+   '  npx reproleaf crawl <url> --allow-network [--max-pages 50] [--render-js] [--save] [--format json|html|csv|jsonl|sarif|inventory] [--output <file>]',
+   '  npx reproleaf report --file <crawl.json> [--format html|csv|jsonl|sarif|inventory] [--output <file>]',
+   '  npx reproleaf pagerank --file <crawl.json>',
+   '  npx reproleaf workspace list | show --id <id> | save --file <crawl.json> | task --id <id> --status <status>',
+   '  npx reproleaf crawl-diff --before <base.json|id> --after <curr.json|id>',
+   '  npx reproleaf watch --origin <url> --routes <r1,r2> --allow-network',
+   '  npx reproleaf logs --file <access.log|cf.jsonl> [--crawled <crawl.json>]',
+   '',
+   'Technical SEO, GEO & Markup:',
+   '  npx reproleaf html-audit --file <page.html> [--url <page URL>]',
+   '  npx reproleaf schema-audit --file <page.html> [--url <page URL>]',
+   '  npx reproleaf social-audit --file <page.html> [--url <page URL>]',
+   '  npx reproleaf crawl-policy [--robots <robots.txt>] [--sitemap <sitemap.xml>] [--site-url <url>]',
+   '  npx reproleaf ai-crawler-audit [--robots <robots.txt>] [--file <page.html>] [--url <url>]',
+   '  npx reproleaf llms-txt audit --file <llms.txt> | generate --file <spec.json>',
+   '  npx reproleaf llms-budget-audit --file <budget-input.json>',
+   '  npx reproleaf geo-audit --file <geo-input.json>',
+   '  npx reproleaf redirect-audit --file <traces.json> | --url <url> --allow-network',
+   '  npx reproleaf hreflang-audit --file <matrix.json>',
+   '  npx reproleaf hreflang-live --file <crawl.json>',
+   '  npx reproleaf eeat-audit --file <page.html> [--url <page URL>]',
+   '  npx reproleaf hydration-diff --before <raw.html> --after <rendered.html> [--url <url>]',
+   '  npx reproleaf accessibility-audit --file <page.html> --allow-browser [--locale ru|en] [--output report.json]',
+   '  npx reproleaf batch-audit --dir <directory> [--preset blog|docs|landing|saas] [--format json|csv|sarif] [--output <file>]',
+   '  npx reproleaf benchmark --file <origins.txt|json> --allow-network [--output <report.json>]',
+   '',
+   'Content, SERP & Internal Linking:',
+   '  npx reproleaf keywords <seed> --allow-network [--provider google|yandex] [--locale en|ru]',
+   '  npx reproleaf gsc-audit --file <queries.csv>',
+   '  npx reproleaf serp-cluster --file <serp-entries.json> [--mode hard|soft] [--min-overlap 3]',
+   '  npx reproleaf serp-gap --file <gap-input.json> [--locale en|ru]',
+   '  npx reproleaf cocoon-audit --file <inventory.json>',
+   '  npx reproleaf cocoon-plan --file <cocoon-plan.json>',
+   '  npx reproleaf content-brief --file <brief-input.json> [--format md|json] [--output <file>]',
+   '  npx reproleaf cannibalization-audit --file <pages.json>',
+   '  npx reproleaf indexation-audit --file <pages.json>',
+   '  npx reproleaf clarity-audit --file <article.md> [--locale ru|en]',
+   '  npx reproleaf answer-first-audit --file <article.md|page.html>',
+   '',
+   'MCP, Diagnostics & Extensions:',
+   '  npx reproleaf list | case <id> | clients | serve [--port 4179]',
+   '  npx reproleaf diagnose [--stack <name>] [--render-mode <mode>] [--package <package.json>]',
+   '  npx reproleaf skill install --skill <name> --dest <skills directory>'
+  ].join('\n'));
+ }
+ else if(command==='list'){console.log(JSON.stringify(catalog,null,2));}
  else if(command==='case'){console.log(JSON.stringify(getCase(positionals[0]),null,2));}
  else if(command==='clients'){
   const {clientSetups}=await import('./client-setups.mjs');
@@ -425,6 +484,68 @@ try{
    if(!runReport.ok)process.exitCode=1;
   }else throw Error('Use methodology list | prepare | validate | run-local');
  }
+ else if(command==='audit'){
+  const targetUrl=positionals[0]||values.url;
+  if(!targetUrl)throw Error('Use audit <url> --allow-network [--max-pages 100] [--max-depth 3] [--concurrency 4] [--render-js] [--save] [--format html|json|csv|sarif] [--output <file>]');
+  if(!values['allow-network'])throw Error('Site audit requires explicit --allow-network flag.');
+  const hasFlag=flag=>process.argv.some(a=>a===flag||a.startsWith(`${flag}=`));
+  const {runSiteAudit}=await import('./site-audit.mjs');
+  const result=await runSiteAudit({
+   startUrl:targetUrl,
+   allowNetwork:true,
+   maxPages:hasFlag('--max-pages')?Number(values['max-pages']):100,
+   maxDepth:Number(values['max-depth']),
+   concurrency:hasFlag('--concurrency')?Number(values.concurrency):4,
+   crawlDelayMs:Number(values['crawl-delay']),
+   respectRobots:!values['no-robots'],
+   followSitemaps:!values['no-sitemap'],
+   renderJs:Boolean(values['render-js']),
+   maxRenderPages:hasFlag('--max-render-pages')?Number(values['max-render-pages']):10
+  });
+  if(values.save&&Array.isArray(result.pages)&&result.pages.length>0){
+   const {openWorkspaceDb,saveCrawlSnapshot}=await import('./workspace-store.mjs');
+   const {db,dbPath}=await openWorkspaceDb(values.dir||process.cwd());
+   try{
+    result.savedSnapshot={...saveCrawlSnapshot(db,result,result.linkEquity),dbPath};
+   }finally{db.close();}
+  }
+  const inferFormat=(filePath)=>{
+   const lower=String(filePath||'').toLowerCase();
+   if(lower.endsWith('.html')||lower.endsWith('.htm'))return 'html';
+   if(lower.endsWith('.csv'))return 'csv';
+   if(lower.endsWith('.sarif'))return 'sarif';
+   if(lower.endsWith('.jsonl')||lower.endsWith('.ndjson'))return 'jsonl';
+   return 'json';
+  };
+  const outFormat=hasFlag('--format')?values.format:(values.output?inferFormat(values.output):'json');
+  let payload;
+  if(['html','csv','jsonl','sarif'].includes(outFormat)){
+   const {exportCrawlReport}=await import('./crawl-report.mjs');
+   payload=exportCrawlReport(result,{format:outFormat}).body;
+  }else{
+   payload=JSON.stringify(result,null,2);
+  }
+  if(values.output){
+   const {writeFile}=await import('node:fs/promises');
+   await writeFile(values.output,payload,'utf8');
+   console.log(JSON.stringify({
+    origin:result.summary?.origin,
+    crawledPages:result.summary?.crawledPages??0,
+    scores:result.audit?.scores,
+    llmsTxt:result.audit?.geo?.llmsTxt,
+    aiSearchBotsBlocked:result.audit?.geo?.aiCrawler?.blockedSearchBots||[],
+    orphanCount:result.audit?.linkEquity?.summary?.orphanCount??0,
+    topIssuesCount:result.audit?.topIssues?.length??0,
+    topIssues:(result.audit?.topIssues||[]).slice(0,10),
+    output:values.output,
+    format:outFormat,
+    ...(result.savedSnapshot?{snapshotId:result.savedSnapshot.snapshotId,dbPath:result.savedSnapshot.dbPath}:{})
+   },null,2));
+  }else{
+   console.log(payload);
+  }
+  if(!result.ok)process.exitCode=1;
+ }
  else if(command==='crawl'){
   const targetUrl=positionals[0]||values.url;
   if(!targetUrl)throw Error('Use crawl <url> --allow-network [--max-pages 50] [--max-depth 3] [--concurrency 3] [--render-js] [--format json|html|csv|jsonl|sarif|inventory] [--output <file>]');
@@ -799,6 +920,5 @@ try{
   if(values.output){await writeFile(values.output,JSON.stringify(result,null,2),'utf8');console.log(JSON.stringify({written:values.output,sha256:result.sha256,summary:result.summary},null,2));}
   else console.log(JSON.stringify(result,null,2));
  }
- else if(command==='help'){console.log('Reproleaf\n  node src/cli.mjs list\n  node src/cli.mjs case <id>\n  node src/cli.mjs clients\n  node src/cli.mjs diagnose [--stack <name>] [--render-mode <csr|ssr|ssg|hybrid|islands>] [--symptom <text>] [--category <category>] [--package <package.json> | --context <metadata.json> [--application <id>]]\n  node src/cli.mjs compare --before <report.json> --after <report.json>\n  node src/cli.mjs sanitize --report <report.json>\n  node src/cli.mjs contribute --packet <contribution.json>\n  node src/cli.mjs rewrite-guard --before <file> --after <file> | --packet <json>\n  node src/cli.mjs accessibility-audit --file <page.html> --allow-browser [--locale ru|en] [--output report.json]\n  node src/cli.mjs html-audit --file <page.html> [--url <page URL>]\n  node src/cli.mjs schema-audit --file <page.html> [--url <page URL>]\n  node src/cli.mjs social-audit --file <page.html> [--url <page URL>]\n  node src/cli.mjs crawl-policy [--robots <robots.txt>] [--sitemap <sitemap.xml>] [--site-url <url>]\n  node src/cli.mjs redirect-audit --file <traces.json> | --url <url> --allow-network\n  node src/cli.mjs cocoon-audit --file <inventory.json>\n  node src/cli.mjs hreflang-audit --file <matrix.json>\n  node src/cli.mjs llms-txt audit --file <llms.txt> | generate --file <spec.json>\n  node src/cli.mjs ai-crawler-audit [--robots <robots.txt>] [--file <page.html>] [--url <url>]\n  node src/cli.mjs rag-audit --file <article.md|txt> [--locale <ru|en>]\n  node src/cli.mjs grounding-audit --file <article.md>\n  node src/cli.mjs terminology-audit --file <doc.md> --glossary <glossary.json>\n  node src/cli.mjs hydration-diff --before <raw.html> --after <rendered.html> [--url <url>]\n  node src/cli.mjs batch-audit --dir <directory> [--preset blog|docs|landing|saas] [--format json|csv|sarif] [--output <file>]\n  node src/cli.mjs snapshot --dir <directory> [--output <snapshot.json>]\n  node src/cli.mjs diff --before <baseline.json> --after <current.json>\n  node src/cli.mjs prompt-injection-audit --file <page.html|doc.md>\n  node src/cli.mjs serp-audit --file <page.html> [--queries <primaryQuery>] [--url <url>]\n  node src/cli.mjs dom-perf-audit --file <page.html>\n  node src/cli.mjs cannibalization-audit --file <pages.json>\n  node src/cli.mjs indexation-audit --file <pages.json>\n  node src/cli.mjs clarity-audit --file <article.md> [--locale ru|en]\n  node src/cli.mjs answer-first-audit --file <article.md|page.html>\n  node src/cli.mjs suggest-fixes --file <meta.json>\n  node src/cli.mjs llms-bundle --file <bundle-spec.json>\n  node src/cli.mjs llms-budget-audit --file <budget-input.json>\n  node src/cli.mjs geo-audit --file <geo-input.json>\n  node src/cli.mjs crawl <url> --allow-network [--max-pages 50] [--max-depth 3] [--concurrency 3] [--render-js] [--save] [--format json|html|csv|jsonl|sarif|inventory] [--output <file>]\n  node src/cli.mjs report --file <crawl.json> [--format html|csv|jsonl|sarif|inventory] [--output <file>]\n  node src/cli.mjs workspace list | show --id <id> | save --file <crawl.json> | task --id <id> --status <status>\n  node src/cli.mjs pagerank --file <crawl.json>\n  node src/cli.mjs crawl-diff --before <base.json|id> --after <curr.json|id>\n  node src/cli.mjs watch --origin <url> --routes <r1,r2> --allow-network\n  node src/cli.mjs logs --file <access.log|cf.jsonl> [--crawled <crawl.json>]\n  node src/cli.mjs keywords <seed> --allow-network [--provider google|yandex] [--locale en|ru]\n  node src/cli.mjs gsc-audit --file <queries.csv>\n  node src/cli.mjs psi-audit --url <url> --allow-network | --file <psi.json>\n  node src/cli.mjs history <domain> --allow-network | --file <cdx.json>\n  node src/cli.mjs dataforseo --action volumes|serp --queries <k1,k2> --allow-network\n  node src/cli.mjs serp-cluster --file <serp-entries.json> [--mode hard|soft] [--min-overlap 3] [--inventory <pages.json>]\n  node src/cli.mjs serp-gap --file <gap-input.json> [--locale en|ru]\n  node src/cli.mjs cocoon-plan --file <cocoon-plan.json>\n  node src/cli.mjs content-brief --file <brief-input.json> [--format md|json] [--output <file>]\n  node src/cli.mjs eeat-audit --file <page.html> [--url <page URL>]\n  node src/cli.mjs hreflang-live --file <crawl.json>\n  node src/cli.mjs sitemap-split --file <urls.json> | --site-url <url> --crawled <crawl.json>\n  node src/cli.mjs indexnow --file <indexnow.json> --allow-network\n  node src/cli.mjs benchmark --file <origins.txt|json> --allow-network [--output <report.json>]\n  node src/cli.mjs methodology list | prepare | validate | run-local\n  node src/cli.mjs serve [--port 4179]\n  node src/cli.mjs verify --all|--case <id> [--variant both|broken|fixed] [--output <directory>]\n  node src/cli.mjs check --adapter <local JSON file> [--allow-network] [--output <directory>]\n  node src/cli.mjs editorial workflow\n  node src/cli.mjs editorial review --packet <local JSON file>\n  node src/cli.mjs skill install --skill <name> --dest <skills directory>\n  node src/mcp.mjs');}
  else throw Error('Unknown command');
 }catch(error){console.error(error.message);process.exitCode=1;}
