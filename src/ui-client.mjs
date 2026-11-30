@@ -73,6 +73,9 @@ tr.selectable.selected{background:#eef2ff}
 .kv-k{color:var(--muted)}
 .link-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:12px}
 .link-list li{padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:#fafaf8}
+.patch-card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px}
+.patch-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.patch-pre{margin:0;padding:10px;background:#fafaf8;border:1px solid var(--border);border-radius:6px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:auto;max-height:320px;white-space:pre-wrap;word-break:break-word}
 .muted{color:var(--muted)}
 .hidden{display:none}
 @media (max-width:1100px){.shell{grid-template-columns:200px minmax(0,1fr)}.inspector{grid-column:1 / -1;border-left:0;border-top:1px solid var(--border)}}
@@ -114,6 +117,7 @@ tr.selectable.selected{background:#eef2ff}
   <h2>Workspace</h2>
   <button type="button" class="nav-item" data-view-jump="findings"><span>Findings Triage</span><span id="nav-findings-count" class="nav-count">0</span></button>
   <button type="button" class="nav-item" data-view-jump="diff"><span>Before / After Diff</span></button>
+  <button type="button" class="nav-item" data-view-jump="patches"><span>Patches (Copy Fix)</span></button>
  </aside>
  <main class="main">
   <div id="kpis-bar" class="kpis"></div>
@@ -122,6 +126,7 @@ tr.selectable.selected{background:#eef2ff}
     <button type="button" class="tab-btn" data-tab="pages" aria-selected="true">URL Table</button>
     <button type="button" class="tab-btn" data-tab="findings" aria-selected="false">Findings Triage</button>
     <button type="button" class="tab-btn" data-tab="diff" aria-selected="false">Before -&gt; After Diff</button>
+    <button type="button" class="tab-btn" data-tab="patches" aria-selected="false">Patches (Copy Fix)</button>
    </div>
   </div>
   <section id="pages-section">
@@ -184,6 +189,9 @@ tr.selectable.selected{background:#eef2ff}
     </div>
    </div>
    <div id="diff-results"></div>
+  </section>
+  <section id="patches-section" class="hidden">
+   <div id="patches-container"></div>
   </section>
  </main>
  <aside id="inspector-panel" class="inspector">
@@ -342,6 +350,7 @@ export const uiClientScript=`(function(){
   document.getElementById('pages-section').className=state.tab==='pages'?'':'hidden';
   document.getElementById('findings-section').className=state.tab==='findings'?'':'hidden';
   document.getElementById('diff-section').className=state.tab==='diff'?'':'hidden';
+  document.getElementById('patches-section').className=state.tab==='patches'?'':'hidden';
  }
 
  async function loadInspector(url){
@@ -553,6 +562,72 @@ export const uiClientScript=`(function(){
   appendList('New Findings',diff.newFindings,function(f){return '['+f.severity+'] '+f.code+' — '+(f.url||'')+' — '+f.message;});
  }
 
+ async function loadPatches(){
+  var container=document.getElementById('patches-container');
+  clear(container);
+  if(!state.snapshotId){
+   container.appendChild(el('p',{className:'muted'},'Select a snapshot to generate ready-to-apply patches.'));
+   return;
+  }
+  container.appendChild(el('p',{className:'muted'},'Generating patches...'));
+  var patches=await apiGet('/api/snapshots/'+state.snapshotId+'/patches');
+  clear(container);
+
+  var kpis=el('div',{className:'kpis'});
+  [
+   ['llms.txt URLs',patches.llms&&patches.llms.includedCount||0],
+   ['llms.txt Tokens',patches.llms&&patches.llms.llmsTokens||0],
+   ['Redirect Rules',patches.redirects&&patches.redirects.ruleCount||0],
+   ['Collapsed Hops',patches.redirects&&patches.redirects.collapsedHops||0],
+   ['JSON-LD Stubs',patches.schema&&patches.schema.stubCount||0]
+  ].forEach(function(c){
+   var card=el('div',{className:'kpi'});
+   card.appendChild(el('div',{className:'kpi-label'},c[0]));
+   card.appendChild(el('div',{className:'kpi-val'},String(c[1])));
+   kpis.appendChild(card);
+  });
+  container.appendChild(kpis);
+
+  var addPatchCard=function(title,subtitle,codeText){
+   if(!codeText)return;
+   var card=el('div',{className:'patch-card'});
+   var head=el('div',{className:'patch-head'});
+   var metaWrap=el('div');
+   metaWrap.appendChild(el('strong',null,title));
+   if(subtitle)metaWrap.appendChild(el('div',{className:'muted',style:'font-size:12px'},subtitle));
+   head.appendChild(metaWrap);
+   var copyBtn=el('button',{type:'button',className:'primary'},'Copy fix');
+   copyBtn.addEventListener('click',function(){
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+     navigator.clipboard.writeText(codeText).then(function(){
+      copyBtn.textContent='Copied';
+      setTimeout(function(){copyBtn.textContent='Copy fix';},1500);
+     }).catch(function(){});
+    }
+   });
+   head.appendChild(copyBtn);
+   card.appendChild(head);
+   card.appendChild(el('pre',{className:'patch-pre'},codeText));
+   container.appendChild(card);
+  };
+
+  if(patches.llms&&patches.llms.llmsTxt){
+   addPatchCard('/llms.txt',patches.llms.includedCount+' canonical pages included ('+patches.llms.llmsTokens+' tokens)',patches.llms.llmsTxt);
+  }
+  if(patches.redirects&&patches.redirects.ruleCount>0){
+   addPatchCard('Nginx Redirect Map',patches.redirects.ruleCount+' rule(s), '+patches.redirects.collapsedHops+' multi-hop chain(s) flattened',patches.redirects.nginx);
+   addPatchCard('Apache .htaccess Rules',patches.redirects.ruleCount+' RewriteRule directives',patches.redirects.htaccess);
+   addPatchCard('WordPress Redirection JSON','Import directly into the Redirection plugin',patches.redirects.wordpressRedirection);
+  }else{
+   container.appendChild(el('p',{className:'muted'},'No redirect chains detected in this snapshot.'));
+  }
+  if(patches.schema&&Array.isArray(patches.schema.stubs)){
+   patches.schema.stubs.forEach(function(stub){
+    addPatchCard('JSON-LD: '+stub.types.join(' + '),stub.url,stub.scriptTag);
+   });
+  }
+ }
+
  async function loadOverview(){
   if(!state.snapshotId){
    state.overview=null;
@@ -594,6 +669,7 @@ export const uiClientScript=`(function(){
   if(state.tab==='pages')await loadPages();
   else if(state.tab==='findings')await loadFindings();
   else if(state.tab==='diff')await runDiff();
+  else if(state.tab==='patches')await loadPatches();
  }
 
  function showProgress(text,isError){
@@ -645,6 +721,7 @@ export const uiClientScript=`(function(){
    await loadOverview();
    if(state.tab==='pages')await loadPages();
    else if(state.tab==='findings')await loadFindings();
+   else if(state.tab==='patches')await loadPatches();
    await loadInspector(null);
   });
   document.getElementById('refresh-btn').addEventListener('click',function(){refreshSnapshots(false);});
@@ -662,6 +739,7 @@ export const uiClientScript=`(function(){
     if(state.tab==='pages')loadPages();
     else if(state.tab==='findings')loadFindings();
     else if(state.tab==='diff')runDiff();
+    else if(state.tab==='patches')loadPatches();
    });
   });
   document.querySelectorAll('[data-view-jump]').forEach(function(btn){
@@ -671,6 +749,7 @@ export const uiClientScript=`(function(){
     renderSlices();
     if(state.tab==='findings')loadFindings();
     else if(state.tab==='diff')runDiff();
+    else if(state.tab==='patches')loadPatches();
    });
   });
   var searchTimer=null;

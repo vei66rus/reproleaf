@@ -14,6 +14,7 @@ import {
 } from './workspace-store.mjs';
 import {diffCrawlSnapshots} from './crawl-diff.mjs';
 import {exportCrawlReport} from './crawl-report.mjs';
+import {buildAllPatchesFromCrawl} from './patch-generators.mjs';
 import {runSiteAudit} from './site-audit.mjs';
 import {renderUiHtml,uiClientScript} from './ui-client.mjs';
 import {version} from './version.mjs';
@@ -160,7 +161,13 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
     }
    }
 
-   const parsedUrl=new URL(req.url||'/',allowedOrigin);
+   let parsedUrl;
+   try{
+    parsedUrl=new URL(req.url||'/',allowedOrigin);
+   }catch{
+    sendJson(res,400,{error:'Malformed request URL.'});
+    return;
+   }
    const pathname=parsedUrl.pathname;
    const sp=parsedUrl.searchParams;
 
@@ -273,6 +280,16 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
      'Content-Disposition':`attachment; filename="reproleaf-snapshot-${id}.${fmt}"`
     });
     res.end(exported.body);
+    return;
+   }
+
+   const patchesMatch=pathname.match(/^\/api\/snapshots\/([^/]+)\/patches$/);
+   if(method==='GET'&&patchesMatch){
+    const id=parsePositiveId(patchesMatch[1]);
+    if(!id){sendJson(res,400,{error:'Invalid snapshot id.'});return;}
+    const snap=getSnapshot(db,id);
+    if(!snap){sendJson(res,404,{error:`Snapshot #${id} not found.`});return;}
+    sendJson(res,200,buildAllPatchesFromCrawl(snapshotToExportReport(snap)));
     return;
    }
 
@@ -399,8 +416,12 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
 
  try{
   await new Promise((resolve,reject)=>{
-   server.once('error',reject);
-   server.listen(port,'127.0.0.1',resolve);
+   const onError=err=>reject(err);
+   server.once('error',onError);
+   server.listen(port,'127.0.0.1',()=>{
+    server.off('error',onError);
+    resolve();
+   });
   });
  }catch(err){
   try{db.close();}catch{}

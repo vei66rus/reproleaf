@@ -13,6 +13,7 @@ Run a complete technical SEO + GEO audit on any public site from your terminal (
 ```sh
 npx -y reproleaf audit https://example.com --allow-network --check-outlinks --output report.html --save
 npx -y reproleaf ui --allow-network
+npx -y reproleaf generate all --id 1 --output ./patches
 npx -y reproleaf outlinks https://example.com --allow-network --output outlinks.json
 npx -y reproleaf --help
 ```
@@ -46,6 +47,7 @@ Public read-only hosted MCP gateway (no installation required): `https://evolkov
 | Technical crawl, status, metadata, canonicals | Up to 25,000 URLs (local SQLite WAL) | Up to 500 URLs | Unlimited |
 | Interactive local UI workbench (`npx reproleaf ui`) | Built-in (`127.0.0.1` + Page Inspector + Diff) | Desktop GUI | Desktop GUI |
 | Broken outbound link checker | Built-in (`HEAD` + `GET`, rate-limited) | Built-in | Built-in |
+| Auto-generated fix patches (`llms.txt`, `nginx`, `.htaccess`, JSON-LD) | Built-in (`npx reproleaf generate` + `Copy fix`) | Manual export only | Manual export only |
 | Internal PageRank & orphan detection | Built-in | Post-crawl (Paid only) | Built-in |
 | GEO: `llms.txt`, AI crawler split & non-JS check | Built-in | Partial custom extraction | Limited |
 | Local MCP Server (Claude / Cursor / Codex) | Built-in (`46+` tools) | No | No |

@@ -1,5 +1,6 @@
 import {csvCell} from './csv-export.mjs';
 import {toSarifReport} from './sarif-export.mjs';
+import {buildAllPatchesFromCrawl} from './patch-generators.mjs';
 import {version} from './version.mjs';
 
 function safeHttpHref(raw){
@@ -156,6 +157,29 @@ ${topPrRows?`<h3>Top Pages by Internal PageRank</h3><table><thead><tr><th>URL</t
 `;
  }
 
+ let fixesSectionHtml='';
+ if((audit||crawl.patches)&&pages.length>0){
+  let patches=crawl.patches||null;
+  if(!patches){
+   try{patches=buildAllPatchesFromCrawl(crawl);}catch{patches=null;}
+  }
+  if(patches){
+   const blocks=[];
+   if(patches.llms?.llmsTxt){
+    blocks.push(`<div class="patch-block"><div class="patch-head"><strong>/llms.txt</strong><button type="button" class="action-btn" data-copy-target="patch-llms">Copy fix</button></div><pre id="patch-llms" class="patch-pre">${escapeHtml(patches.llms.llmsTxt)}</pre></div>`);
+   }
+   if(patches.redirects?.ruleCount>0&&patches.redirects?.nginx){
+    blocks.push(`<div class="patch-block"><div class="patch-head"><strong>Nginx Redirect Map (${escapeHtml(patches.redirects.ruleCount)} rules)</strong><button type="button" class="action-btn" data-copy-target="patch-nginx">Copy fix</button></div><pre id="patch-nginx" class="patch-pre">${escapeHtml(patches.redirects.nginx)}</pre></div>`);
+   }
+   if(patches.schema?.stubs?.[0]?.scriptTag){
+    blocks.push(`<div class="patch-block"><div class="patch-head"><strong>Homepage JSON-LD Stub (${escapeHtml(patches.schema.stubs[0].types.join(' + '))})</strong><button type="button" class="action-btn" data-copy-target="patch-schema">Copy fix</button></div><pre id="patch-schema" class="patch-pre">${escapeHtml(patches.schema.stubs[0].scriptTag)}</pre></div>`);
+   }
+   if(blocks.length>0){
+    fixesSectionHtml=`<details class="patch-details"><summary><strong>Ready-to-Apply Fixes</strong></summary>${blocks.join('')}</details>`;
+   }
+  }
+ }
+
  return `<!doctype html>
 <html lang="en">
 <head>
@@ -185,6 +209,11 @@ th[data-sort-col]{cursor:pointer;user-select:none}
 .badge-error{background:#fde8e8;color:#9b1c1c}
 .badge-warning{background:#fef3c7;color:#92400e}
 .badge-info{background:#e0f2fe;color:#075985}
+.patch-details{background:#fff;border:1px solid #e2e2dd;border-radius:8px;padding:12px 14px;margin:20px 0}
+.patch-details summary{cursor:pointer}
+.patch-block{margin-top:14px}
+.patch-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.patch-pre{margin:0;padding:10px;background:#fafaf8;border:1px solid #e2e2dd;border-radius:6px;overflow:auto;max-height:260px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
 </style>
 </head>
 <body>
@@ -194,6 +223,7 @@ th[data-sort-col]{cursor:pointer;user-select:none}
 <div class="kpis">${kpis.map(([label,val])=>`<div class="kpi"><span class="kpi-label">${escapeHtml(label)}</span><div class="kpi-value">${escapeHtml(val)}</div></div>`).join('')}</div>
 ${auditSectionHtml}
 ${outlinksSectionHtml}
+${fixesSectionHtml}
 <h2>Findings (${findings.length})</h2>
 <div class="filters">
 <button type="button" data-filter="all" aria-pressed="true">All (${findings.length})</button>
@@ -299,6 +329,16 @@ document.querySelectorAll('[data-filter]').forEach(function(btn){
    setTimeout(function(){URL.revokeObjectURL(url);},1000);
   });
  }
+ document.querySelectorAll('[data-copy-target]').forEach(function(btn){
+  btn.addEventListener('click',function(){
+   var target=document.getElementById(btn.getAttribute('data-copy-target'));
+   if(!target||!navigator.clipboard||!navigator.clipboard.writeText)return;
+   navigator.clipboard.writeText(target.textContent||'').then(function(){
+    btn.textContent='Copied';
+    setTimeout(function(){btn.textContent='Copy fix';},1500);
+   }).catch(function(){});
+  });
+ });
 })();
 </script>
 </body>

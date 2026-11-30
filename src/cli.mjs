@@ -25,12 +25,14 @@ try{
    'Quickstart:',
    '  npx reproleaf audit <url> --allow-network [--max-pages 100] [--check-outlinks] [--output report.html] [--save]',
    '  npx reproleaf ui [--port 4179] [--dir <path>] [--allow-network]',
+   '  npx reproleaf generate llms|redirects|schema|all --file <crawl.json>|--id <snapshotId> [--output <file|dir>]',
    '  npx reproleaf outlinks <url> --allow-network [--max-outlinks 200] [--output outlinks.json]',
    '  npx reproleaf --version | --help',
    '  npx -y reproleaf-mcp',
    '',
    'Crawling, Monitoring & Workspace:',
    '  npx reproleaf ui [--port 4179] [--dir <path>] [--allow-network]',
+   '  npx reproleaf generate llms|redirects|schema|all --file <crawl.json>|--id <snapshotId> [--format nginx|htaccess|wp|json] [--output <file|dir>]',
    '  npx reproleaf crawl <url> --allow-network [--max-pages 50] [--no-retain-html] [--render-js] [--save] [--format json|html|csv|jsonl|sarif|inventory] [--output <file>]',
    '  npx reproleaf outlinks <url> --allow-network | --file <crawl.json> --allow-network [--max-outlinks 200] [--per-host-delay 300]',
    '  npx reproleaf report --file <crawl.json> [--format html|csv|jsonl|sarif|inventory] [--output <file>]',
@@ -1004,6 +1006,90 @@ try{
   const server=await startUiServer({port,dir:values.dir||process.cwd(),allowNetwork:allowNet});
   console.log(`Reproleaf UI: ${server.origin} (loopback only, noindex, db: ${server.dbPath}${allowNet?', allow-network enabled':', read-only DB mode'})`);
   for(const signal of ['SIGINT','SIGTERM'])process.once(signal,async()=>{await server.close();process.exit(0);});
+ }
+ else if(command==='generate'){
+  const sub=positionals[0];
+  if(!['llms','redirects','schema','all'].includes(sub)){
+   throw Error('Use generate llms|redirects|schema|all --file <crawl.json>|--id <snapshotId> [--format nginx|htaccess|wp|json] [--output <file|dir>]');
+  }
+  const {readFile,writeFile,mkdir}=await import('node:fs/promises');
+  const pathMod=await import('node:path');
+  const {generateLlmsFromCrawl,generateRedirectPatches,generateSchemaStubs,buildAllPatchesFromCrawl}=await import('./patch-generators.mjs');
+  let crawlData=null;
+  if(values.file){
+   const bytes=await readFile(values.file);
+   if(bytes.length>52428800)throw Error('Crawl JSON exceeds 50 MiB');
+   crawlData=JSON.parse(bytes.toString('utf8'));
+  }else if(values.id){
+   const {openWorkspaceDb,getSnapshot}=await import('./workspace-store.mjs');
+   const {db}=await openWorkspaceDb(values.dir||process.cwd());
+   try{
+    const snap=getSnapshot(db,values.id);
+    if(!snap)throw Error(`Snapshot #${values.id} not found.`);
+    crawlData={
+     summary:{...(snap.summary?.summary||{}),origin:snap.origin,startUrl:snap.start_url},
+     profile:{summary:snap.summary?.profile||{},redirectChains:[]},
+     pages:snap.pages||[]
+    };
+   }finally{db.close();}
+  }else if(sub==='schema'&&values.url){
+   const res=generateSchemaStubs({url:values.url,...(values['site-url']?{siteName:values['site-url']}:{})});
+   const outText=JSON.stringify(res,null,2);
+   if(values.output)await writeFile(values.output,outText,'utf8');
+   console.log(outText);
+  }else{
+   throw Error('Provide --file <crawl.json> or --id <snapshotId> (or --url <page> for schema).');
+  }
+  if(crawlData){
+   if(sub==='llms'){
+    const res=generateLlmsFromCrawl({crawl:crawlData});
+    if(values.output){
+     await writeFile(values.output,res.llmsTxt,'utf8');
+     console.log(JSON.stringify({ok:res.ok,includedCount:res.includedCount,llmsTokens:res.llmsTokens,output:values.output},null,2));
+    }else console.log(JSON.stringify(res,null,2));
+   }else if(sub==='redirects'){
+    const res=generateRedirectPatches({crawl:crawlData});
+    let body;
+    if(values.format==='nginx')body=res.nginx;
+    else if(values.format==='htaccess')body=res.htaccess;
+    else if(values.format==='wp')body=res.wordpressRedirection;
+    else body=JSON.stringify(res,null,2);
+    if(values.output)await writeFile(values.output,body,'utf8');
+    console.log(body);
+   }else if(sub==='schema'){
+    const res=generateSchemaStubs({crawl:crawlData});
+    const outText=JSON.stringify(res,null,2);
+    if(values.output)await writeFile(values.output,outText,'utf8');
+    console.log(outText);
+   }else{
+    const all=buildAllPatchesFromCrawl(crawlData);
+    if(values.output){
+     const outDir=pathMod.default.resolve(values.output);
+     await mkdir(outDir,{recursive:true});
+     const files=[
+      ['llms.txt',all.llms.llmsTxt],
+      ['llms-full.txt',all.llms.llmsFullTxt],
+      ['redirects.nginx.conf',all.redirects.nginx],
+      ['redirects.htaccess',all.redirects.htaccess],
+      ['redirects-wp.json',all.redirects.wordpressRedirection],
+      ['schema-stubs.json',JSON.stringify(all.schema,null,2)]
+     ];
+     for(const [name,content] of files){
+      await writeFile(pathMod.default.join(outDir,name),String(content||''),'utf8');
+     }
+     console.log(JSON.stringify({
+      ok:true,
+      outputDir:outDir,
+      files:files.map(f=>f[0]),
+      summary:{
+       llmsUrls:all.llms.includedCount,
+       redirectRules:all.redirects.ruleCount,
+       schemaStubs:all.schema.stubCount
+      }
+     },null,2));
+    }else console.log(JSON.stringify(all,null,2));
+   }
+  }
  }
  else throw Error('Unknown command');
 }catch(error){console.error(error.message);process.exitCode=1;}
