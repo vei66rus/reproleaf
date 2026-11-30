@@ -26,6 +26,7 @@ function collectAllFindings(crawl){
  for(const f of crawl.anomalies?.findings||[])findings.push({...f,source:'anomalies'});
  for(const f of crawl.nearDuplicates?.findings||[])findings.push({...f,source:'nearDuplicates'});
  for(const f of crawl.renderDiff?.findings||[])findings.push({...f,source:'renderDiff'});
+ for(const f of crawl.fieldMetrics?.findings||crawl.audit?.fieldMetrics?.findings||[])findings.push({...f,source:'cruxPsi'});
  for(const f of crawl.outlinks?.findings||[])findings.push({...f,source:'outlinks'});
  return findings;
 }
@@ -219,6 +220,36 @@ ${topPrRows?`<h3>Top Pages by Internal PageRank</h3><table><thead><tr><th>URL</t
 `;
  }
 
+ let fieldCwvSectionHtml='';
+ const fm=crawl.fieldMetrics||audit?.fieldMetrics||null;
+ if(fm&&(fm.field||fm.lab)){
+  const fld=fm.field||{};
+  const lab=fm.lab||{};
+  const pw=fm.localPlaywright||null;
+  const srcLabel=(Array.isArray(fm.dataSources)&&fm.dataSources.length>0)?fm.dataSources.join(' + '):(fld.source||'none');
+  const fmtMetric=(m,unit='')=>m&&m.percentile!==null&&m.percentile!==undefined?`${m.value??m.percentile}${unit}${m.category?` (${m.category})`:''}`:'-';
+  const compareRows=[
+   ['LCP (Largest Contentful Paint)',fmtMetric(fld.lcpMs,' ms'),lab.lcpMs!==null&&lab.lcpMs!==undefined?`${lab.lcpMs} ms`:'-',pw&&pw.lcpMs!==null&&pw.lcpMs!==undefined?`${pw.lcpMs} ms`:'-'],
+   ['INP (Interaction to Next Paint)',fmtMetric(fld.inpMs,' ms'),lab.tbtMs!==null&&lab.tbtMs!==undefined?`${lab.tbtMs} ms (TBT)`:'-','-'],
+   ['CLS (Cumulative Layout Shift)',fmtMetric(fld.cls),lab.cls!==null&&lab.cls!==undefined?String(lab.cls):'-',pw&&pw.cls!==null&&pw.cls!==undefined?String(pw.cls):'-'],
+   ['FCP (First Contentful Paint)',fmtMetric(fld.fcpMs,' ms'),lab.fcpMs!==null&&lab.fcpMs!==undefined?`${lab.fcpMs} ms`:'-','-'],
+   ['TTFB (Time to First Byte)',fmtMetric(fld.ttfbMs,' ms'),'-','-']
+  ].map(r=>`<tr><td>${escapeHtml(r[0])}</td><td>${escapeHtml(r[1])}</td><td>${escapeHtml(r[2])}</td><td>${escapeHtml(r[3])}</td></tr>`).join('');
+  fieldCwvSectionHtml=`
+<h2>Core Web Vitals: 28-Day Field (CrUX) vs Lab (PSI)</h2>
+<div class="kpis">
+<div class="kpi"><span class="kpi-label">LCP p75 (28d)</span><div class="kpi-value">${escapeHtml(fmtMetric(fld.lcpMs,' ms'))}</div></div>
+<div class="kpi"><span class="kpi-label">INP p75 (28d)</span><div class="kpi-value">${escapeHtml(fmtMetric(fld.inpMs,' ms'))}</div></div>
+<div class="kpi"><span class="kpi-label">CLS p75 (28d)</span><div class="kpi-value">${escapeHtml(fmtMetric(fld.cls))}</div></div>
+<div class="kpi"><span class="kpi-label">FCP p75 (28d)</span><div class="kpi-value">${escapeHtml(fmtMetric(fld.fcpMs,' ms'))}</div></div>
+<div class="kpi"><span class="kpi-label">TTFB p75 (28d)</span><div class="kpi-value">${escapeHtml(fmtMetric(fld.ttfbMs,' ms'))}</div></div>
+<div class="kpi"><span class="kpi-label">PSI Score (${escapeHtml(fm.strategy||'mobile')})</span><div class="kpi-value">${escapeHtml(lab.performanceScore!==null&&lab.performanceScore!==undefined?`${lab.performanceScore}/100`:'-')}</div></div>
+<div class="kpi"><span class="kpi-label">Data Source</span><div class="kpi-value">${escapeHtml(srcLabel)}${fld.originFallback?' (origin fallback)':''}</div></div>
+</div>
+<table><thead><tr><th>Metric</th><th>28-Day CrUX Field</th><th>PSI Lighthouse Lab</th><th>Local Playwright</th></tr></thead><tbody>${compareRows}</tbody></table>
+`;
+ }
+
  let dupSectionHtml='';
  const exactGroups=crawl.nearDuplicates?.exactDuplicateGroups||[];
  const nearClusters=crawl.nearDuplicates?.nearDuplicateClusters||[];
@@ -278,6 +309,7 @@ ${auditSectionHtml}
 ${outlinksSectionHtml}
 ${dupSectionHtml}
 ${renderSectionHtml}
+${fieldCwvSectionHtml}
 ${fixesSectionHtml}
 <h2>Findings (${findings.length})</h2>
 <div class="filters">

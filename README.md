@@ -52,6 +52,8 @@ Public read-only hosted MCP gateway (no installation required): `https://evolkov
 | Live SERP Top-10 & AI Overview brief (no proxies) | Chrome MV3 extension (`Copy SERP Brief`) | Manual export only | Manual / API |
 | Custom CSS/Regex extraction & SimHash near-duplicates | Built-in (`--extract`, `duplicates`) | Paid only | Custom extraction (Paid) |
 | 4-Source Reconciliation (`Crawl x Sitemap x GSC x Logs`) | Built-in (`npx reproleaf reconcile`) | API integrations (Paid) | Built-in |
+| Visual Site Architecture Graph (Canvas + PNG) | Built-in (`Site Graph` in UI: Radial/Tree/Force + PNG) | Force-directed diagram (Paid) | Built-in |
+| 28-Day CrUX & PSI Field CWV (`LCP`, `INP`, `CLS`, `TTFB`) | Built-in (`--psi`, `crux`, UI Inspector) | Paid API integration | Paid integration |
 | Internal PageRank & orphan detection | Built-in | Post-crawl (Paid only) | Built-in |
 | GEO: `llms.txt`, AI crawler split & non-JS check | Built-in | Partial custom extraction | Limited |
 | Local MCP Server (Claude / Cursor / Codex) | Built-in (`46+` tools) | No | No |

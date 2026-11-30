@@ -36,15 +36,16 @@ async function resolveExtractors(values){
  return extractionRulesArraySchema.parse(rules);
 }
 try{
- const {values,positionals}=parseArgs({args,allowPositionals:true,options:{help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},case:{type:'string'},all:{type:'boolean'},variant:{type:'string',default:'both'},output:{type:'string'},port:{type:'string',default:'4179'},adapter:{type:'string'},'allow-network':{type:'boolean'},'allow-browser':{type:'boolean'},packet:{type:'string'},report:{type:'string'},file:{type:'string'},url:{type:'string'},inventory:{type:'string'},skill:{type:'string'},dest:{type:'string'},stack:{type:'string'},'render-mode':{type:'string'},symptom:{type:'string'},category:{type:'string'},package:{type:'string'},context:{type:'string'},application:{type:'string'},'target-url':{type:'string'},before:{type:'string'},after:{type:'string'},method:{type:'string'},locale:{type:'string',default:'en'},queries:{type:'string'},result:{type:'string'},model:{type:'string'},endpoint:{type:'string',default:'http://127.0.0.1:11434'},'max-tokens':{type:'string',default:'2048'},robots:{type:'string'},sitemap:{type:'string'},'site-url':{type:'string'},pages:{type:'string'},glossary:{type:'string'},dir:{type:'string'},format:{type:'string',default:'json'},preset:{type:'string',default:'saas'},'max-pages':{type:'string',default:'50'},'max-depth':{type:'string',default:'3'},'max-bytes':{type:'string',default:'2097152'},'crawl-delay':{type:'string',default:'100'},concurrency:{type:'string',default:'3'},'no-robots':{type:'boolean'},'no-sitemap':{type:'boolean'},'no-retain-html':{type:'boolean'},'check-outlinks':{type:'boolean'},'max-outlinks':{type:'string',default:'200'},'per-host-delay':{type:'string',default:'300'},extract:{type:'string'},'extract-file':{type:'string'},gsc:{type:'string'},logs:{type:'string'},'render-js':{type:'boolean'},'max-render-pages':{type:'string',default:'25'},save:{type:'boolean'},id:{type:'string'},status:{type:'string'},origin:{type:'string'},routes:{type:'string'},crawled:{type:'string'},provider:{type:'string',default:'google'},mode:{type:'string',default:'questions'},seed:{type:'string'},strategy:{type:'string',default:'mobile'},domain:{type:'string'},location:{type:'string',default:'2840'},action:{type:'string',default:'volumes'},'api-key':{type:'string'},'dom-file':{type:'string'},'min-overlap':{type:'string',default:'3'},'max-urls':{type:'string',default:'50000'}}});
+ const {values,positionals}=parseArgs({args,allowPositionals:true,options:{help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},case:{type:'string'},all:{type:'boolean'},variant:{type:'string',default:'both'},output:{type:'string'},port:{type:'string',default:'4179'},adapter:{type:'string'},'allow-network':{type:'boolean'},'allow-browser':{type:'boolean'},packet:{type:'string'},report:{type:'string'},file:{type:'string'},url:{type:'string'},inventory:{type:'string'},skill:{type:'string'},dest:{type:'string'},stack:{type:'string'},'render-mode':{type:'string'},symptom:{type:'string'},category:{type:'string'},package:{type:'string'},context:{type:'string'},application:{type:'string'},'target-url':{type:'string'},before:{type:'string'},after:{type:'string'},method:{type:'string'},locale:{type:'string',default:'en'},queries:{type:'string'},result:{type:'string'},model:{type:'string'},endpoint:{type:'string',default:'http://127.0.0.1:11434'},'max-tokens':{type:'string',default:'2048'},robots:{type:'string'},sitemap:{type:'string'},'site-url':{type:'string'},pages:{type:'string'},glossary:{type:'string'},dir:{type:'string'},format:{type:'string',default:'json'},preset:{type:'string',default:'saas'},'max-pages':{type:'string',default:'50'},'max-depth':{type:'string',default:'3'},'max-bytes':{type:'string',default:'2097152'},'crawl-delay':{type:'string',default:'100'},concurrency:{type:'string',default:'3'},'no-robots':{type:'boolean'},'no-sitemap':{type:'boolean'},'no-retain-html':{type:'boolean'},'check-outlinks':{type:'boolean'},'max-outlinks':{type:'string',default:'200'},'per-host-delay':{type:'string',default:'300'},extract:{type:'string'},'extract-file':{type:'string'},gsc:{type:'string'},logs:{type:'string'},'render-js':{type:'boolean'},'max-render-pages':{type:'string',default:'25'},save:{type:'boolean'},id:{type:'string'},status:{type:'string'},origin:{type:'string'},routes:{type:'string'},crawled:{type:'string'},provider:{type:'string',default:'google'},mode:{type:'string',default:'questions'},seed:{type:'string'},strategy:{type:'string',default:'mobile'},domain:{type:'string'},location:{type:'string',default:'2840'},action:{type:'string',default:'volumes'},'api-key':{type:'string'},'crux-key':{type:'string'},psi:{type:'boolean'},'psi-strategy':{type:'string',default:'mobile'},'dom-file':{type:'string'},'min-overlap':{type:'string',default:'3'},'max-urls':{type:'string',default:'50000'}}});
  if(values.version||command==='version'){console.log(`reproleaf ${version}`);process.exit(0);}
  if(values.help||command==='help'){
   console.log([
    `Reproleaf ${version} — Local-first Technical SEO, GEO & MCP Toolkit`,
    '',
    'Quickstart:',
-   '  npx reproleaf audit <url> --allow-network [--max-pages 100] [--check-outlinks] [--output report.html] [--save]',
+   '  npx reproleaf audit <url> --allow-network [--max-pages 100] [--check-outlinks] [--psi] [--output report.html] [--save]',
    '  npx reproleaf ui [--port 4179] [--dir <path>] [--allow-network]',
+   '  npx reproleaf crux <url> --allow-network [--strategy mobile|desktop] [--api-key <key>] [--crux-key <key>] | --file <crux-or-psi.json>',
    '  npx reproleaf generate llms|redirects|schema|all --file <crawl.json>|--id <snapshotId> [--output <file|dir>]',
    '  npx reproleaf outlinks <url> --allow-network [--max-outlinks 200] [--output outlinks.json]',
    '  npx reproleaf --version | --help',
@@ -514,7 +515,7 @@ try{
  }
  else if(command==='audit'){
   const targetUrl=positionals[0]||values.url;
-  if(!targetUrl)throw Error('Use audit <url> --allow-network [--max-pages 100] [--max-depth 3] [--concurrency 4] [--check-outlinks] [--max-outlinks 200] [--no-retain-html] [--render-js] [--save] [--format html|json|csv|sarif] [--output <file>]');
+  if(!targetUrl)throw Error('Use audit <url> --allow-network [--max-pages 100] [--max-depth 3] [--concurrency 4] [--check-outlinks] [--max-outlinks 200] [--no-retain-html] [--render-js] [--psi] [--psi-strategy mobile|desktop] [--save] [--format html|json|csv|sarif] [--output <file>]');
   if(!values['allow-network'])throw Error('Site audit requires explicit --allow-network flag.');
   const hasFlag=flag=>process.argv.some(a=>a===flag||a.startsWith(`${flag}=`));
   const {runSiteAudit}=await import('./site-audit.mjs');
@@ -540,7 +541,11 @@ try{
     checkOutlinks:Boolean(values['check-outlinks']),
     maxOutlinks:Number(values['max-outlinks']),
     renderJs:Boolean(values['render-js']),
-    maxRenderPages:hasFlag('--max-render-pages')?Number(values['max-render-pages']):10
+    maxRenderPages:hasFlag('--max-render-pages')?Number(values['max-render-pages']):10,
+    includePsi:Boolean(values.psi),
+    psiStrategy:values['psi-strategy']==='desktop'?'desktop':'mobile',
+    ...(values['api-key']?{psiApiKey:values['api-key']}:{}),
+    ...(values['crux-key']?{cruxApiKey:values['crux-key']}:{})
    },workspaceHandle?{streamDb:workspaceHandle.db}:{});
    if(workspaceHandle&&((Array.isArray(result.pages)&&result.pages.length>0)||result.streamedSnapshot)){
     const {finalizeCrawlSnapshot,saveCrawlSnapshot}=await import('./workspace-store.mjs');
@@ -856,6 +861,29 @@ try{
    ...(values['api-key']?{apiKey:values['api-key']}:{}),
    ...(psiResponse?{psiResponse}:{}),
    ...(domPerfReport?{domPerfReport}:{})
+  });
+  console.log(JSON.stringify(result,null,2));
+  if(!result.ok)process.exitCode=1;
+ }
+ else if(command==='crux'){
+  const targetUrl=values.url||positionals[0];
+  if(!values.file&&(!targetUrl||!values['allow-network']))throw Error('Use crux <url> --allow-network [--strategy mobile|desktop] [--api-key <key>] [--crux-key <key>] | crux --file <crux-or-psi.json> [--url <url>]');
+  const {auditFieldCwv}=await import('./psi-connector.mjs');
+  let cruxResponse;
+  let psiResponse;
+  if(values.file){
+   const parsedJson=JSON.parse(await readBoundedText(values.file,10485760));
+   if(parsedJson&&(parsedJson.record||parsedJson.metrics))cruxResponse=parsedJson;
+   else psiResponse=parsedJson;
+  }
+  const result=await auditFieldCwv({
+   url:targetUrl||'https://example.com/',
+   strategy:values.strategy==='desktop'?'desktop':'mobile',
+   allowNetwork:Boolean(values['allow-network']),
+   ...(values['api-key']?{apiKey:values['api-key']}:{}),
+   ...(values['crux-key']?{cruxApiKey:values['crux-key']}:{}),
+   ...(cruxResponse?{cruxResponse}:{}),
+   ...(psiResponse?{psiResponse}:{})
   });
   console.log(JSON.stringify(result,null,2));
   if(!result.ok)process.exitCode=1;

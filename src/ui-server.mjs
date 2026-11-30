@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {
  finalizeCrawlSnapshot,
  getSnapshot,
+ getSnapshotGraphData,
  getSnapshotOverview,
  getSnapshotPageDetail,
  listSnapshots,
@@ -15,6 +16,7 @@ import {
 import {diffCrawlSnapshots} from './crawl-diff.mjs';
 import {exportCrawlReport} from './crawl-report.mjs';
 import {buildAllPatchesFromCrawl} from './patch-generators.mjs';
+import {auditFieldCwv} from './psi-connector.mjs';
 import {runSiteAudit} from './site-audit.mjs';
 import {renderUiHtml,uiClientScript} from './ui-client.mjs';
 import {version} from './version.mjs';
@@ -29,6 +31,11 @@ const startAuditBodySchema=z.object({
 
 const updateFindingBodySchema=z.object({
  status:z.enum(['open','in_progress','fixed','ignored'])
+}).strict();
+
+const psiCheckBodySchema=z.object({
+ url:z.string().url().max(2048),
+ strategy:z.enum(['mobile','desktop']).default('mobile')
 }).strict();
 
 const htmlCsp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'";
@@ -290,6 +297,45 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
     const snap=getSnapshot(db,id);
     if(!snap){sendJson(res,404,{error:`Snapshot #${id} not found.`});return;}
     sendJson(res,200,buildAllPatchesFromCrawl(snapshotToExportReport(snap)));
+    return;
+   }
+
+   const graphMatch=pathname.match(/^\/api\/snapshots\/([^/]+)\/graph$/);
+   if(method==='GET'&&graphMatch){
+    const id=parsePositiveId(graphMatch[1]);
+    if(!id){sendJson(res,400,{error:'Invalid snapshot id.'});return;}
+    const rawLayout=sp.get('layout')||'radial';
+    const layout=['radial','tree','force'].includes(rawLayout)?rawLayout:'radial';
+    const rawMax=Number(sp.get('maxNodes')||350);
+    const maxNodes=Math.min(1000,Math.max(20,Number.isFinite(rawMax)?Math.trunc(rawMax):350));
+    const graph=getSnapshotGraphData(db,id,{layout,maxNodes});
+    if(!graph){sendJson(res,404,{error:`Snapshot #${id} not found.`});return;}
+    sendJson(res,200,graph);
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/psi/check'){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Live CrUX / PSI lookup disabled. Start UI with --allow-network.'});
+     return;
+    }
+    const rawBody=await readJsonBody(req);
+    const parsed=psiCheckBodySchema.parse(rawBody);
+    try{
+     const cwv=await auditFieldCwv({
+      url:parsed.url,
+      strategy:parsed.strategy,
+      allowNetwork:true
+     },{
+      ...(fetchImpl?{fetchImpl}:{}),
+      ...(lookupAll?{lookupAll}:{})
+     });
+     sendJson(res,200,cwv);
+    }catch(err){
+     const msg=String(err?.message||'CrUX / PSI request failed');
+     const isClientErr=err?.name==='NetworkGuardError'||/private|reserved|loopback|protocol|metadata|hostname|literal|credentials|invalid url/i.test(msg);
+     sendJson(res,isClientErr?400:502,{error:msg});
+    }
     return;
    }
 

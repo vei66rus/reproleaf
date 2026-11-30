@@ -1,6 +1,7 @@
 import {DatabaseSync} from 'node:sqlite';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
+import {buildSiteArchitectureGraph} from './site-graph.mjs';
 
 const allowedFindingStatuses=new Set(['open','in_progress','fixed','ignored']);
 
@@ -471,4 +472,62 @@ export function updateFindingStatus(db,findingId,status){
  }
  const res=db.prepare('UPDATE findings SET status = ? WHERE id = ?').run(status,Number(findingId));
  return {updated:res.changes>0,id:Number(findingId),status};
+}
+
+export function getSnapshotGraphData(db,snapshotId,{layout='radial',maxNodes=350,maxEdges=2000}={}){
+ const numericId=Number(snapshotId);
+ const snap=db.prepare('SELECT id, origin, start_url, crawled_pages FROM snapshots WHERE id = ?').get(numericId);
+ if(!snap)return null;
+
+ const safeLayout=['radial','tree','force'].includes(String(layout))?String(layout):'radial';
+ const parsedMaxNodes=Number(maxNodes);
+ const safeMaxNodes=Math.min(1000,Math.max(1,Number.isFinite(parsedMaxNodes)?Math.trunc(parsedMaxNodes):350));
+ const parsedMaxEdges=Number(maxEdges);
+ const safeMaxEdges=Math.min(5000,Math.max(0,Number.isFinite(parsedMaxEdges)?Math.trunc(parsedMaxEdges):2000));
+
+ const nodeRows=db.prepare(`
+  SELECT url, depth, click_depth, status, title, pagerank, incoming_count, outgoing_count
+  FROM url_nodes
+  WHERE snapshot_id = ?
+  ORDER BY CASE WHEN depth = 0 THEN 0 ELSE 1 END ASC, pagerank DESC, incoming_count DESC, depth ASC, url ASC
+  LIMIT ?
+ `).all(numericId,safeMaxNodes);
+
+ const edgeRows=[];
+ if(safeMaxEdges>0&&nodeRows.length>1){
+  const nodeUrlSet=new Set(nodeRows.map(r=>r.url));
+  const outStmt=db.prepare('SELECT DISTINCT target_url FROM link_edges WHERE snapshot_id = ? AND source_url = ? AND is_internal = 1 ORDER BY target_url ASC');
+  for(const row of nodeRows){
+   if(edgeRows.length>=safeMaxEdges)break;
+   const targets=outStmt.all(numericId,row.url);
+   for(const t of targets){
+    if(t.target_url!==row.url&&nodeUrlSet.has(t.target_url)){
+     edgeRows.push({source:row.url,target:t.target_url});
+     if(edgeRows.length>=safeMaxEdges)break;
+    }
+   }
+  }
+ }
+
+ const pages=nodeRows.map(n=>({
+  url:n.url,
+  status:Number(n.status??0),
+  depth:Number(n.depth??0),
+  clickDepth:n.click_depth!==null&&n.click_depth!==undefined?Number(n.click_depth):null,
+  pageRank:Number(n.pagerank??0),
+  incomingCount:Number(n.incoming_count??0),
+  outgoingCount:Number(n.outgoing_count??0),
+  title:n.title||''
+ }));
+
+ return buildSiteArchitectureGraph({
+  origin:snap.origin||'',
+  startUrl:snap.start_url||'',
+  totalSnapshotPages:Number(snap.crawled_pages??pages.length),
+  pages,
+  edges:edgeRows,
+  layout:safeLayout,
+  maxNodes:safeMaxNodes,
+  maxEdges:safeMaxEdges
+ });
 }

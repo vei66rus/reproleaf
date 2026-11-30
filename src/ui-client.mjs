@@ -76,6 +76,13 @@ tr.selectable.selected{background:#eef2ff}
 .patch-card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px}
 .patch-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
 .patch-pre{margin:0;padding:10px;background:#fafaf8;border:1px solid var(--border);border-radius:6px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:auto;max-height:320px;white-space:pre-wrap;word-break:break-word}
+.graph-wrap{position:relative;background:var(--panel);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+#site-graph-canvas{display:block;width:100%;height:560px;cursor:grab;background:#fbfbfa}
+#site-graph-canvas.dragging{cursor:grabbing}
+.graph-tooltip{position:absolute;pointer-events:none;background:rgba(22,22,20,0.94);color:#fff;padding:7px 10px;border-radius:6px;font-size:11.5px;max-width:300px;z-index:10;box-shadow:0 4px 12px rgba(0,0,0,0.18)}
+.graph-tooltip.hidden{display:none}
+.graph-legend{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:12px;color:var(--muted)}
+.legend-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}
 .muted{color:var(--muted)}
 .hidden{display:none}
 @media (max-width:1100px){.shell{grid-template-columns:200px minmax(0,1fr)}.inspector{grid-column:1 / -1;border-left:0;border-top:1px solid var(--border)}}
@@ -115,6 +122,7 @@ tr.selectable.selected{background:#eef2ff}
   <h2>URL Slices</h2>
   <div id="slice-nav"></div>
   <h2>Workspace</h2>
+  <button type="button" class="nav-item" data-view-jump="graph"><span>Site Graph</span></button>
   <button type="button" class="nav-item" data-view-jump="findings"><span>Findings Triage</span><span id="nav-findings-count" class="nav-count">0</span></button>
   <button type="button" class="nav-item" data-view-jump="diff"><span>Before / After Diff</span></button>
   <button type="button" class="nav-item" data-view-jump="patches"><span>Patches (Copy Fix)</span></button>
@@ -124,6 +132,7 @@ tr.selectable.selected{background:#eef2ff}
   <div class="tabs">
    <div class="tab-group">
     <button type="button" class="tab-btn" data-tab="pages" aria-selected="true">URL Table</button>
+    <button type="button" class="tab-btn" data-tab="graph" aria-selected="false">Site Graph</button>
     <button type="button" class="tab-btn" data-tab="findings" aria-selected="false">Findings Triage</button>
     <button type="button" class="tab-btn" data-tab="diff" aria-selected="false">Before -&gt; After Diff</button>
     <button type="button" class="tab-btn" data-tab="patches" aria-selected="false">Patches (Copy Fix)</button>
@@ -193,6 +202,46 @@ tr.selectable.selected{background:#eef2ff}
   <section id="patches-section" class="hidden">
    <div id="patches-container"></div>
   </section>
+  <section id="graph-section" class="hidden">
+   <div class="toolbar">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+     <label class="muted">Layout
+      <select id="graph-layout">
+       <option value="radial">Radial Rings</option>
+       <option value="tree">Hierarchy Tree</option>
+       <option value="force">Force Directed</option>
+      </select>
+     </label>
+     <label class="muted">Color
+      <select id="graph-color">
+       <option value="status">HTTP Status</option>
+       <option value="depth">Crawl Depth</option>
+       <option value="pagerank">PageRank Tier</option>
+       <option value="orphans">Orphan Highlights</option>
+      </select>
+     </label>
+     <label class="muted">Nodes
+      <select id="graph-max-nodes">
+       <option value="150">Top 150 URLs</option>
+       <option value="350" selected>Top 350 URLs</option>
+       <option value="600">Top 600 URLs</option>
+      </select>
+     </label>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+     <button type="button" id="graph-zoom-in">Zoom +</button>
+     <button type="button" id="graph-zoom-out">Zoom -</button>
+     <button type="button" id="graph-reset">Reset View</button>
+     <button type="button" id="graph-export-png" class="primary">Export PNG</button>
+    </div>
+   </div>
+   <div id="graph-kpis" class="kpis"></div>
+   <div class="graph-wrap">
+    <canvas id="site-graph-canvas" width="1200" height="560"></canvas>
+    <div id="graph-tooltip" class="graph-tooltip hidden"></div>
+   </div>
+   <div id="graph-legend" class="graph-legend"></div>
+  </section>
  </main>
  <aside id="inspector-panel" class="inspector">
   <h3>Page Inspector</h3>
@@ -220,7 +269,14 @@ export const uiClientScript=`(function(){
   selectedUrl:null,
   findingSeverity:'all',
   findingStatus:'all',
-  findingSearch:''
+  findingSearch:'',
+  graphLayout:'radial',
+  graphColor:'status',
+  graphMaxNodes:350,
+  graphData:null,
+  graphTransform:{zoom:1,panX:0,panY:0},
+  graphHoverUrl:null,
+  graphDragging:false
  };
 
  function el(tag,attrs,text){
@@ -348,6 +404,7 @@ export const uiClientScript=`(function(){
    b.setAttribute('aria-selected',b.getAttribute('data-tab')===state.tab?'true':'false');
   });
   document.getElementById('pages-section').className=state.tab==='pages'?'':'hidden';
+  document.getElementById('graph-section').className=state.tab==='graph'?'':'hidden';
   document.getElementById('findings-section').className=state.tab==='findings'?'':'hidden';
   document.getElementById('diff-section').className=state.tab==='diff'?'':'hidden';
   document.getElementById('patches-section').className=state.tab==='patches'?'':'hidden';
@@ -384,6 +441,53 @@ export const uiClientScript=`(function(){
     kv.appendChild(el('div',null,r[1]));
    });
    panel.appendChild(kv);
+
+   panel.appendChild(el('h4',null,'Field CWV (CrUX / PSI)'));
+   var psiRow=el('div',{style:'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px'});
+   var psiStrat=el('select');
+   ['mobile','desktop'].forEach(function(st){psiStrat.appendChild(el('option',{value:st},st));});
+   var psiBtn=el('button',{type:'button',disabled:!(state.meta&&state.meta.allowNetwork)},'Check CrUX / PSI');
+   var psiOut=el('div',{style:'font-size:12px'});
+   if(!(state.meta&&state.meta.allowNetwork)){
+    psiOut.appendChild(el('div',{className:'muted'},'Start UI with --allow-network to query CrUX / PSI.'));
+   }
+   psiBtn.addEventListener('click',async function(){
+    psiBtn.disabled=true;
+    clear(psiOut);
+    psiOut.appendChild(el('div',{className:'muted'},'Querying Google CrUX & PageSpeed Insights...'));
+    try{
+     var cwv=await apiMutate('POST','/api/psi/check',{url:detail.page.url,strategy:psiStrat.value});
+     clear(psiOut);
+     var srcText='Source: '+((cwv.dataSources&&cwv.dataSources.length)?cwv.dataSources.join(' + '):'none');
+     if(cwv.field&&cwv.field.originFallback)srcText+=' (origin fallback)';
+     psiOut.appendChild(el('div',{className:'muted',style:'margin-bottom:4px'},srcText));
+     var mKv=el('div',{className:'kv'});
+     var f=cwv.field||{};
+     var l=cwv.lab||{};
+     var fmtF=function(m,u){return m&&m.percentile!==null&&m.percentile!==undefined?String(m.value!==undefined?m.value:m.percentile)+u+(m.category?' ('+m.category+')':''):'-';};
+     [
+      ['PSI Score',l.performanceScore!==null&&l.performanceScore!==undefined?String(l.performanceScore)+'/100':'-'],
+      ['LCP p75 (28d)',fmtF(f.lcpMs,' ms')],
+      ['INP p75 (28d)',fmtF(f.inpMs,' ms')],
+      ['CLS p75 (28d)',fmtF(f.cls,'')],
+      ['FCP p75 (28d)',fmtF(f.fcpMs,' ms')],
+      ['TTFB p75 (28d)',fmtF(f.ttfbMs,' ms')]
+     ].forEach(function(mr){
+      mKv.appendChild(el('div',{className:'kv-k'},mr[0]));
+      mKv.appendChild(el('div',null,mr[1]));
+     });
+     psiOut.appendChild(mKv);
+    }catch(psiErr){
+     clear(psiOut);
+     psiOut.appendChild(el('div',{className:'b-err',style:'padding:6px 8px;border-radius:6px'},psiErr.message));
+    }finally{
+     psiBtn.disabled=!(state.meta&&state.meta.allowNetwork);
+    }
+   });
+   psiRow.appendChild(psiStrat);
+   psiRow.appendChild(psiBtn);
+   panel.appendChild(psiRow);
+   panel.appendChild(psiOut);
 
    panel.appendChild(el('h4',null,'Page Findings ('+detail.findings.length+')'));
    var fList=el('ul',{className:'link-list'});
@@ -628,6 +732,278 @@ export const uiClientScript=`(function(){
   }
  }
 
+ function graphLegendEntries(mode){
+  if(mode==='depth'){
+   return [
+    ['#1d4ed8','Depth 0 (Seed)'],
+    ['#0284c7','Depth 1'],
+    ['#0d9488','Depth 2'],
+    ['#d97706','Depth 3+'],
+    ['#dc2626','Orphan (0 inlinks)']
+   ];
+  }
+  if(mode==='pagerank'){
+   return [
+    ['#15803d','Top PageRank'],
+    ['#2563eb','Mid PageRank'],
+    ['#64748b','Long-tail PageRank']
+   ];
+  }
+  if(mode==='orphans'){
+   return [
+    ['#dc2626','Orphan / 4xx-5xx'],
+    ['#2563eb','Seed (Depth 0)'],
+    ['#0f766e','Connected URL']
+   ];
+  }
+  return [
+   ['#16a34a','2xx OK'],
+   ['#d97706','3xx Redirect'],
+   ['#dc2626','4xx/5xx Error'],
+   ['#6b7280','Other']
+  ];
+ }
+
+ function nodeColor(node,mode,maxPr){
+  if(mode==='depth'){
+   if(node.isOrphan)return '#dc2626';
+   if(node.effectiveDepth===0)return '#1d4ed8';
+   if(node.effectiveDepth===1)return '#0284c7';
+   if(node.effectiveDepth===2)return '#0d9488';
+   return '#d97706';
+  }
+  if(mode==='pagerank'){
+   var ratio=maxPr>0?node.pageRank/maxPr:0;
+   if(ratio>=0.5)return '#15803d';
+   if(ratio>=0.15)return '#2563eb';
+   return '#64748b';
+  }
+  if(mode==='orphans'){
+   if(node.isOrphan||node.status>=400)return '#dc2626';
+   if(node.depth===0)return '#2563eb';
+   return '#0f766e';
+  }
+  if(node.status>=400)return '#dc2626';
+  if(node.status>=300)return '#d97706';
+  if(node.status>=200&&node.status<300)return '#16a34a';
+  return '#6b7280';
+ }
+
+ function renderGraphLegend(){
+  var legend=document.getElementById('graph-legend');
+  clear(legend);
+  graphLegendEntries(state.graphColor).forEach(function(entry){
+   var item=el('span');
+   item.appendChild(el('span',{className:'legend-dot',style:'background:'+entry[0]}));
+   item.appendChild(el('span',null,entry[1]));
+   legend.appendChild(item);
+  });
+  if(state.graphData&&state.graphData.summary&&state.graphData.summary.truncated){
+   legend.appendChild(el('span',{className:'muted'},'Showing top '+state.graphData.summary.renderedNodes+' of '+state.graphData.summary.totalSnapshotPages+' URLs by PageRank'));
+  }
+ }
+
+ function getCanvasLogicalSize(canvas){
+  var wrap=canvas.parentElement;
+  var w=(canvas.clientWidth||(wrap&&wrap.clientWidth)||1200);
+  var h=(canvas.clientHeight||560);
+  return {width:w,height:h};
+ }
+
+ function getCanvasScale(canvas){
+  var b=(state.graphData&&state.graphData.bounds)||{width:1200,height:760};
+  var sz=getCanvasLogicalSize(canvas);
+  var sx=sz.width/b.width;
+  var sy=sz.height/b.height;
+  return Math.min(sx,sy);
+ }
+
+ function screenToWorld(sx,sy,canvas){
+  var b=(state.graphData&&state.graphData.bounds)||{width:1200,height:760};
+  var sz=getCanvasLogicalSize(canvas);
+  var base=getCanvasScale(canvas)*state.graphTransform.zoom;
+  var cx=sz.width/2+state.graphTransform.panX;
+  var cy=sz.height/2+state.graphTransform.panY;
+  return {
+   x:b.width/2+(sx-cx)/base,
+   y:b.height/2+(sy-cy)/base
+  };
+ }
+
+ function findNodeAt(sx,sy,canvas){
+  if(!state.graphData||!Array.isArray(state.graphData.nodes))return null;
+  var w=screenToWorld(sx,sy,canvas);
+  var scale=getCanvasScale(canvas)*state.graphTransform.zoom;
+  var nodes=state.graphData.nodes;
+  for(var i=nodes.length-1;i>=0;i-=1){
+   var n=nodes[i];
+   var dx=w.x-n.x;
+   var dy=w.y-n.y;
+   var hitR=Math.max(n.radius+4,9/Math.max(0.4,scale));
+   if((dx*dx+dy*dy)<=(hitR*hitR))return n;
+  }
+  return null;
+ }
+
+ function renderGraphScene(ctx,width,height,data,transform,colorMode,selectedUrl,hoverUrl,withWhiteBg){
+  if(withWhiteBg){
+   ctx.fillStyle='#ffffff';
+   ctx.fillRect(0,0,width,height);
+  }else{
+   ctx.clearRect(0,0,width,height);
+  }
+  if(!data||!Array.isArray(data.nodes)||data.nodes.length===0){
+   ctx.fillStyle='#63635c';
+   ctx.font='14px system-ui,sans-serif';
+   ctx.textAlign='center';
+   ctx.fillText('Select or run an audit snapshot to visualize site architecture.',width/2,height/2);
+   return;
+  }
+  var b=data.bounds||{width:1200,height:760};
+  var scale=Math.min(width/b.width,height/b.height)*transform.zoom;
+  var cx=width/2+transform.panX;
+  var cy=height/2+transform.panY;
+  var toX=function(wx){return cx+(wx-b.width/2)*scale;};
+  var toY=function(wy){return cy+(wy-b.height/2)*scale;};
+
+  var nodeMap=new Map();
+  var maxPr=0;
+  data.nodes.forEach(function(n){
+   nodeMap.set(n.url,n);
+   if(n.pageRank>maxPr)maxPr=n.pageRank;
+  });
+
+  var activeUrl=hoverUrl||selectedUrl||null;
+  ctx.lineWidth=1;
+  (data.edges||[]).forEach(function(e){
+   var s=nodeMap.get(e.source);
+   var t=nodeMap.get(e.target);
+   if(!s||!t)return;
+   var highlighted=activeUrl&&(e.source===activeUrl||e.target===activeUrl);
+   ctx.strokeStyle=highlighted?'rgba(37,99,235,0.65)':'rgba(100,116,139,0.22)';
+   ctx.lineWidth=highlighted?1.6:0.85;
+   ctx.beginPath();
+   ctx.moveTo(toX(s.x),toY(s.y));
+   ctx.lineTo(toX(t.x),toY(t.y));
+   ctx.stroke();
+  });
+
+  data.nodes.forEach(function(n){
+   var x=toX(n.x);
+   var y=toY(n.y);
+   var r=Math.max(3,n.radius*Math.min(1.6,Math.max(0.75,transform.zoom*0.85)));
+   var isSel=selectedUrl===n.url;
+   var isHover=hoverUrl===n.url;
+   ctx.beginPath();
+   ctx.arc(x,y,r+(isSel||isHover?2.5:0),0,Math.PI*2);
+   ctx.fillStyle=nodeColor(n,colorMode,maxPr);
+   ctx.fill();
+   ctx.lineWidth=isSel?2.5:(isHover?2:1);
+   ctx.strokeStyle=isSel?'#161614':(isHover?'#1d4ed8':'#ffffff');
+   ctx.stroke();
+   if(n.depth===0||isSel||isHover||r>=10||transform.zoom>=1.8){
+    ctx.fillStyle='#161614';
+    ctx.font=(n.depth===0?'600 11px':'10px')+' system-ui,sans-serif';
+    ctx.textAlign='center';
+    ctx.fillText(n.pathLabel,x,y-r-5);
+   }
+  });
+ }
+
+ function drawGraph(){
+  var canvas=document.getElementById('site-graph-canvas');
+  if(!canvas)return;
+  var sz=getCanvasLogicalSize(canvas);
+  var dpr=Math.min(2,window.devicePixelRatio||1);
+  var targetW=Math.round(sz.width*dpr);
+  var targetH=Math.round(sz.height*dpr);
+  if(canvas.width!==targetW||canvas.height!==targetH){
+   canvas.width=targetW;
+   canvas.height=targetH;
+  }
+  var ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  if(ctx.setTransform)ctx.setTransform(dpr,0,0,dpr,0,0);
+  renderGraphScene(ctx,sz.width,sz.height,state.graphData,state.graphTransform,state.graphColor,state.selectedUrl,state.graphHoverUrl,false);
+  renderGraphLegend();
+ }
+
+ function exportGraphPng(){
+  if(!state.graphData||!state.graphData.nodes||state.graphData.nodes.length===0)return;
+  var off=document.createElement('canvas');
+  off.width=1280;
+  off.height=840;
+  var ctx=off.getContext('2d');
+  if(!ctx)return;
+  ctx.fillStyle='#ffffff';
+  ctx.fillRect(0,0,off.width,off.height);
+  renderGraphScene(ctx,1280,740,state.graphData,{zoom:1,panX:0,panY:36},state.graphColor,state.selectedUrl,null,false);
+
+  ctx.fillStyle='#ffffff';
+  ctx.fillRect(0,0,1280,54);
+  ctx.strokeStyle='#e2e2dc';
+  ctx.beginPath();
+  ctx.moveTo(0,54);
+  ctx.lineTo(1280,54);
+  ctx.stroke();
+
+  ctx.fillStyle='#161614';
+  ctx.font='700 16px system-ui,sans-serif';
+  ctx.textAlign='left';
+  var s=state.graphData.summary||{};
+  ctx.fillText('Reproleaf Site Architecture Graph — '+(s.origin||s.startUrl||'Snapshot'),20,24);
+  ctx.fillStyle='#63635c';
+  ctx.font='12px system-ui,sans-serif';
+  ctx.fillText('Layout: '+state.graphData.layout+' | Nodes: '+s.renderedNodes+' | Edges: '+s.renderedEdges+' | Orphans: '+s.orphanCount+' | Color: '+state.graphColor,20,42);
+
+  var lx=20;
+  var ly=812;
+  ctx.font='12px system-ui,sans-serif';
+  graphLegendEntries(state.graphColor).forEach(function(entry){
+   ctx.fillStyle=entry[0];
+   ctx.beginPath();
+   ctx.arc(lx+5,ly-4,5,0,Math.PI*2);
+   ctx.fill();
+   ctx.fillStyle='#161614';
+   ctx.fillText(entry[1],lx+15,ly);
+   lx+=15+ctx.measureText(entry[1]).width+22;
+  });
+
+  var link=document.createElement('a');
+  link.download='reproleaf-site-graph-'+(state.snapshotId||'export')+'.png';
+  link.href=off.toDataURL('image/png');
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+ }
+
+ async function loadGraph(){
+  var kpiBar=document.getElementById('graph-kpis');
+  clear(kpiBar);
+  if(!state.snapshotId){
+   state.graphData=null;
+   drawGraph();
+   return;
+  }
+  var q='/api/snapshots/'+state.snapshotId+'/graph?layout='+encodeURIComponent(state.graphLayout)+'&maxNodes='+encodeURIComponent(state.graphMaxNodes);
+  state.graphData=await apiGet(q);
+  var s=(state.graphData&&state.graphData.summary)||{};
+  [
+   ['Rendered Nodes',s.renderedNodes||0],
+   ['Internal Edges',s.renderedEdges||0],
+   ['Max Depth',s.maxDepth||0],
+   ['Orphan Nodes',s.orphanCount||0],
+   ['4xx/5xx Nodes',s.errorCount||0],
+   ['Sections',s.directoryCount||0]
+  ].forEach(function(pair){
+   var card=el('div',{className:'kpi'});
+   card.appendChild(el('div',{className:'kpi-label'},pair[0]));
+   card.appendChild(el('div',{className:'kpi-val'},String(pair[1])));
+   kpiBar.appendChild(card);
+  });
+  drawGraph();
+ }
+
  async function loadOverview(){
   if(!state.snapshotId){
    state.overview=null;
@@ -667,6 +1043,7 @@ export const uiClientScript=`(function(){
   }
   await loadOverview();
   if(state.tab==='pages')await loadPages();
+  else if(state.tab==='graph')await loadGraph();
   else if(state.tab==='findings')await loadFindings();
   else if(state.tab==='diff')await runDiff();
   else if(state.tab==='patches')await loadPatches();
@@ -720,6 +1097,7 @@ export const uiClientScript=`(function(){
    state.selectedUrl=null;
    await loadOverview();
    if(state.tab==='pages')await loadPages();
+   else if(state.tab==='graph')await loadGraph();
    else if(state.tab==='findings')await loadFindings();
    else if(state.tab==='patches')await loadPatches();
    await loadInspector(null);
@@ -737,6 +1115,7 @@ export const uiClientScript=`(function(){
     updateTabUi();
     renderSlices();
     if(state.tab==='pages')loadPages();
+    else if(state.tab==='graph')loadGraph();
     else if(state.tab==='findings')loadFindings();
     else if(state.tab==='diff')runDiff();
     else if(state.tab==='patches')loadPatches();
@@ -747,11 +1126,111 @@ export const uiClientScript=`(function(){
     state.tab=btn.getAttribute('data-view-jump');
     updateTabUi();
     renderSlices();
-    if(state.tab==='findings')loadFindings();
+    if(state.tab==='graph')loadGraph();
+    else if(state.tab==='findings')loadFindings();
     else if(state.tab==='diff')runDiff();
     else if(state.tab==='patches')loadPatches();
    });
   });
+  document.getElementById('graph-layout').addEventListener('change',function(e){
+   state.graphLayout=e.target.value;
+   state.graphTransform={zoom:1,panX:0,panY:0};
+   loadGraph();
+  });
+  document.getElementById('graph-color').addEventListener('change',function(e){
+   state.graphColor=e.target.value;
+   drawGraph();
+  });
+  document.getElementById('graph-max-nodes').addEventListener('change',function(e){
+   state.graphMaxNodes=Number(e.target.value)||350;
+   loadGraph();
+  });
+  document.getElementById('graph-zoom-in').addEventListener('click',function(){
+   state.graphTransform.zoom=Math.min(5,Number((state.graphTransform.zoom*1.25).toFixed(3)));
+   drawGraph();
+  });
+  document.getElementById('graph-zoom-out').addEventListener('click',function(){
+   state.graphTransform.zoom=Math.max(0.35,Number((state.graphTransform.zoom/1.25).toFixed(3)));
+   drawGraph();
+  });
+  document.getElementById('graph-reset').addEventListener('click',function(){
+   state.graphTransform={zoom:1,panX:0,panY:0};
+   drawGraph();
+  });
+  document.getElementById('graph-export-png').addEventListener('click',exportGraphPng);
+  var graphCanvas=document.getElementById('site-graph-canvas');
+  var graphTooltip=document.getElementById('graph-tooltip');
+  var dragOrigin=null;
+  var dragMoved=false;
+  graphCanvas.addEventListener('mousedown',function(e){
+   dragOrigin={x:e.clientX,y:e.clientY,panX:state.graphTransform.panX,panY:state.graphTransform.panY};
+   dragMoved=false;
+   state.graphDragging=true;
+   graphCanvas.classList.add('dragging');
+  });
+  window.addEventListener('mouseup',function(){
+   if(!state.graphDragging)return;
+   state.graphDragging=false;
+   graphCanvas.classList.remove('dragging');
+  });
+  graphCanvas.addEventListener('mousemove',function(e){
+   var rect=graphCanvas.getBoundingClientRect();
+   var sx=e.clientX-rect.left;
+   var sy=e.clientY-rect.top;
+   if(state.graphDragging&&dragOrigin){
+    var dx=e.clientX-dragOrigin.x;
+    var dy=e.clientY-dragOrigin.y;
+    if(Math.abs(dx)>3||Math.abs(dy)>3)dragMoved=true;
+    state.graphTransform.panX=dragOrigin.panX+dx;
+    state.graphTransform.panY=dragOrigin.panY+dy;
+    drawGraph();
+    return;
+   }
+   var hit=findNodeAt(sx,sy,graphCanvas);
+   var nextHover=hit?hit.url:null;
+   if(nextHover!==state.graphHoverUrl){
+    state.graphHoverUrl=nextHover;
+    drawGraph();
+   }
+   if(hit){
+    var sz=getCanvasLogicalSize(graphCanvas);
+    graphTooltip.className='graph-tooltip';
+    graphTooltip.style.left=Math.min(Math.max(8,sx+12),Math.max(8,sz.width-260))+'px';
+    graphTooltip.style.top=Math.max(8,sy-10)+'px';
+    clear(graphTooltip);
+    graphTooltip.appendChild(el('div',{style:'font-weight:600'},hit.pathLabel));
+    graphTooltip.appendChild(el('div',null,'HTTP '+hit.status+' | Depth '+hit.effectiveDepth+' | PR '+hit.pageRank.toFixed(4)));
+    graphTooltip.appendChild(el('div',null,'Inlinks: '+hit.incomingCount+' | Outlinks: '+hit.outgoingCount+(hit.isOrphan?' | ORPHAN':'')));
+   }else{
+    graphTooltip.className='graph-tooltip hidden';
+   }
+  });
+  window.addEventListener('resize',function(){
+   if(state.tab==='graph')drawGraph();
+  });
+  graphCanvas.addEventListener('mouseleave',function(){
+   graphTooltip.className='graph-tooltip hidden';
+   if(state.graphHoverUrl!==null){
+    state.graphHoverUrl=null;
+    drawGraph();
+   }
+  });
+  graphCanvas.addEventListener('click',function(e){
+   if(dragMoved)return;
+   var rect=graphCanvas.getBoundingClientRect();
+   var hit=findNodeAt(e.clientX-rect.left,e.clientY-rect.top,graphCanvas);
+   if(hit){
+    state.selectedUrl=hit.url;
+    drawGraph();
+    loadInspector(hit.url);
+   }
+  });
+  graphCanvas.addEventListener('wheel',function(e){
+   e.preventDefault();
+   var factor=e.deltaY<0?1.12:0.89;
+   state.graphTransform.zoom=Math.max(0.35,Math.min(5,Number((state.graphTransform.zoom*factor).toFixed(3))));
+   drawGraph();
+  },{passive:false});
   var searchTimer=null;
   document.getElementById('page-search').addEventListener('input',function(e){
    clearTimeout(searchTimer);

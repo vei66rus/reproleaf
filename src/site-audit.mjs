@@ -6,6 +6,7 @@ import {auditAiCrawlerAccess} from './ai-crawler-audit.mjs';
 import {auditLlmsTxt} from './llms-txt.mjs';
 import {auditJsonLd} from './schema-audit.mjs';
 import {auditOutboundLinks} from './outlinks-audit.mjs';
+import {auditFieldCwv} from './psi-connector.mjs';
 import {extractionRulesArraySchema} from './custom-extraction.mjs';
 import {version} from './version.mjs';
 
@@ -24,6 +25,10 @@ export const siteAuditSchema=z.object({
  maxOutlinks:z.number().int().min(1).max(5000).default(200),
  renderJs:z.boolean().default(false),
  maxRenderPages:z.number().int().min(1).max(50).default(10),
+ includePsi:z.boolean().default(false),
+ psiStrategy:z.enum(['mobile','desktop']).default('mobile'),
+ psiApiKey:z.string().min(1).max(256).optional(),
+ cruxApiKey:z.string().min(1).max(256).optional(),
  timeoutMs:z.number().int().min(500).max(30000).default(15000),
  userAgent:z.string().min(1).max(120).default('ReproleafBot/1.0 (+https://github.com/vei66rus/reproleaf)')
 }).strict();
@@ -42,7 +47,7 @@ function severityRank(severity){
  return 2;
 }
 
-export function buildSiteAuditReport({crawl,robotsTxt='',llmsTxt='',llmsStatus=null,llmsContentType='',homepageHtml=null,outlinks=null}){
+export function buildSiteAuditReport({crawl,robotsTxt='',llmsTxt='',llmsStatus=null,llmsContentType='',homepageHtml=null,outlinks=null,fieldMetrics=null}){
  const safeCrawl=crawl||{};
  const summary=safeCrawl.summary||{};
  const pages=Array.isArray(safeCrawl.pages)?safeCrawl.pages:[];
@@ -187,6 +192,7 @@ export function buildSiteAuditReport({crawl,robotsTxt='',llmsTxt='',llmsStatus=n
   ...(safeCrawl.nearDuplicates?.findings||[]).map(f=>({...f,source:'near-duplicates'})),
   ...(safeCrawl.renderDiff?.findings||[]).map(f=>({...f,source:'render-diff'})),
   ...(outlinks?.findings||[]).map(f=>({...f,source:'outlinks'})),
+  ...(fieldMetrics?.findings||[]).map(f=>({...f,url:f.url||startUrl,source:'crux-psi'})),
   ...(aiCrawler.findings||[]).map(f=>({...f,url:f.url||startUrl,source:'ai-crawler'})),
   ...(llmsResult.findings||[]).map(f=>({...f,url:f.url||(origin?`${origin}/llms.txt`:'/llms.txt'),source:'llms-txt'})),
   ...(schemaSummary.findings||[]).map(f=>({...f,source:'json-ld'})),
@@ -216,6 +222,7 @@ export function buildSiteAuditReport({crawl,robotsTxt='',llmsTxt='',llmsStatus=n
   pages:enrichedPages,
   linkEquity,
   ...(outlinks?{outlinks}:{}),
+  ...(fieldMetrics?{fieldMetrics}:{}),
   audit:{
    version,
    origin,
@@ -225,6 +232,7 @@ export function buildSiteAuditReport({crawl,robotsTxt='',llmsTxt='',llmsStatus=n
     technical:technicalScore,
     geo:geoScore
    },
+   ...(fieldMetrics?{fieldMetrics}:{}),
    geo:{
     aiCrawler:{
      botsAllowed:aiCrawler.summary?.botsAllowed??0,
@@ -322,12 +330,55 @@ export async function runSiteAudit(rawInput,runtime={}){
   },runtime);
  }
 
+ let fieldMetrics=null;
+ if(input.includePsi){
+  const matchedRender=crawl.renderDiff?.pages?.find(p=>p.url===input.startUrl||p.url===crawl.summary?.startUrl)||crawl.renderDiff?.pages?.[0]||null;
+  const playwrightRender=matchedRender
+   ?{
+    lcpMs:matchedRender.telemetry?.lcpMs??null,
+    cls:matchedRender.telemetry?.cls??null,
+    jsKb:typeof matchedRender.telemetry?.jsTransferKb==='number'
+     ?matchedRender.telemetry.jsTransferKb
+     :(typeof matchedRender.telemetry?.jsBytes==='number'?Math.round(matchedRender.telemetry.jsBytes/1024):null),
+    hiddenWithoutJsPct:matchedRender.hiddenWithoutJsPct??null
+   }
+   :null;
+  try{
+   fieldMetrics=await auditFieldCwv({
+    url:input.startUrl,
+    strategy:input.psiStrategy,
+    allowNetwork:true,
+    timeoutMs:Math.min(30000,Math.max(5000,input.timeoutMs*2)),
+    ...(input.psiApiKey?{psiApiKey:input.psiApiKey}:{}),
+    ...(input.cruxApiKey?{cruxApiKey:input.cruxApiKey}:{}),
+    ...(playwrightRender?{playwrightRender}:{})
+   },{
+    ...(runtime.fetchImpl?{fetchImpl:runtime.fetchImpl}:{}),
+    ...(runtime.lookupAll?{lookupAll:runtime.lookupAll}:{})
+   });
+  }catch(err){
+   let safeMsg=String(err?.message||'PSI/CrUX lookup failed');
+   for(const s of [input.psiApiKey,input.cruxApiKey,process.env.PSI_API_KEY,process.env.CRUX_API_KEY]){
+    if(s&&s.length>=4)safeMsg=safeMsg.replaceAll(s,'[REDACTED]');
+   }
+   fieldMetrics={
+    ok:false,
+    url:input.startUrl,
+    strategy:input.psiStrategy,
+    error:safeMsg.replace(/([?&]key=)[^&\s]+/gi,'$1[REDACTED]'),
+    dataSources:[],
+    findings:[]
+   };
+  }
+ }
+
  return buildSiteAuditReport({
   crawl,
   robotsTxt,
   llmsTxt,
   llmsStatus,
   llmsContentType,
-  outlinks
+  outlinks,
+  fieldMetrics
  });
 }
