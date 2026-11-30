@@ -11,7 +11,8 @@ Online browser tools and GEO leaderboard (runs offline inside your browser tab, 
 Run a complete technical SEO + GEO audit on any public site from your terminal (no signup or API keys required):
 
 ```sh
-npx -y reproleaf audit https://example.com --allow-network --check-outlinks --output report.html
+npx -y reproleaf audit https://example.com --allow-network --check-outlinks --output report.html --save
+npx -y reproleaf ui --allow-network
 npx -y reproleaf outlinks https://example.com --allow-network --output outlinks.json
 npx -y reproleaf --help
 ```
@@ -43,6 +44,7 @@ Public read-only hosted MCP gateway (no installation required): `https://evolkov
 | Capability | Reproleaf (MIT / Free) | Screaming Frog (Free) | Screaming Frog / Sitebulb (Paid) |
 | --- | --- | --- | --- |
 | Technical crawl, status, metadata, canonicals | Up to 25,000 URLs (local SQLite WAL) | Up to 500 URLs | Unlimited |
+| Interactive local UI workbench (`npx reproleaf ui`) | Built-in (`127.0.0.1` + Page Inspector + Diff) | Desktop GUI | Desktop GUI |
 | Broken outbound link checker | Built-in (`HEAD` + `GET`, rate-limited) | Built-in | Built-in |
 | Internal PageRank & orphan detection | Built-in | Post-crawl (Paid only) | Built-in |
 | GEO: `llms.txt`, AI crawler split & non-JS check | Built-in | Partial custom extraction | Limited |

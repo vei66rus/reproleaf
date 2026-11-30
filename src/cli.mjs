@@ -24,11 +24,13 @@ try{
    '',
    'Quickstart:',
    '  npx reproleaf audit <url> --allow-network [--max-pages 100] [--check-outlinks] [--output report.html] [--save]',
+   '  npx reproleaf ui [--port 4179] [--dir <path>] [--allow-network]',
    '  npx reproleaf outlinks <url> --allow-network [--max-outlinks 200] [--output outlinks.json]',
    '  npx reproleaf --version | --help',
    '  npx -y reproleaf-mcp',
    '',
    'Crawling, Monitoring & Workspace:',
+   '  npx reproleaf ui [--port 4179] [--dir <path>] [--allow-network]',
    '  npx reproleaf crawl <url> --allow-network [--max-pages 50] [--no-retain-html] [--render-js] [--save] [--format json|html|csv|jsonl|sarif|inventory] [--output <file>]',
    '  npx reproleaf outlinks <url> --allow-network | --file <crawl.json> --allow-network [--max-outlinks 200] [--per-host-delay 300]',
    '  npx reproleaf report --file <crawl.json> [--format html|csv|jsonl|sarif|inventory] [--output <file>]',
@@ -564,7 +566,7 @@ try{
  }
  else if(command==='crawl'){
   const targetUrl=positionals[0]||values.url;
-  if(!targetUrl)throw Error('Use crawl <url> --allow-network [--max-pages 50] [--max-depth 3] [--concurrency 3] [--no-retain-html] [--render-js] [--format json|html|csv|jsonl|sarif|inventory] [--output <file>]');
+  if(!targetUrl)throw Error('Use crawl <url> --allow-network [--max-pages 50] [--max-depth 3] [--concurrency 3] [--no-retain-html] [--render-js] [--save] [--format json|html|csv|jsonl|sarif|inventory] [--output <file>]');
   if(!values['allow-network'])throw Error('Live crawl requires explicit --allow-network flag.');
   const {crawlSite}=await import('./live-crawler.mjs');
   let workspaceHandle=null;
@@ -993,6 +995,15 @@ try{
   const result=await runEthicalBenchmark({origins,allowNetwork:true,concurrency:Number(values.concurrency)||4});
   if(values.output){await writeFile(values.output,JSON.stringify(result,null,2),'utf8');console.log(JSON.stringify({written:values.output,sha256:result.sha256,summary:result.summary},null,2));}
   else console.log(JSON.stringify(result,null,2));
+ }
+ else if(command==='ui'){
+  const {startUiServer}=await import('./ui-server.mjs');
+  const port=Number(values.port);
+  if(!Number.isInteger(port)||port<0||port>65535)throw Error('Invalid port');
+  const allowNet=Boolean(values['allow-network']);
+  const server=await startUiServer({port,dir:values.dir||process.cwd(),allowNetwork:allowNet});
+  console.log(`Reproleaf UI: ${server.origin} (loopback only, noindex, db: ${server.dbPath}${allowNet?', allow-network enabled':', read-only DB mode'})`);
+  for(const signal of ['SIGINT','SIGTERM'])process.once(signal,async()=>{await server.close();process.exit(0);});
  }
  else throw Error('Unknown command');
 }catch(error){console.error(error.message);process.exitCode=1;}

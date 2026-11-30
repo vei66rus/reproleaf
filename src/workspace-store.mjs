@@ -52,6 +52,8 @@ export async function openWorkspaceDb(projectDir=process.cwd()){
    is_internal INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_edges_snapshot ON link_edges(snapshot_id);
+  CREATE INDEX IF NOT EXISTS idx_edges_target ON link_edges(snapshot_id, target_url);
+  CREATE INDEX IF NOT EXISTS idx_edges_source ON link_edges(snapshot_id, source_url);
   CREATE TABLE IF NOT EXISTS findings (
    id INTEGER PRIMARY KEY AUTOINCREMENT,
    snapshot_id INTEGER NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
@@ -224,6 +226,11 @@ export function finalizeCrawlSnapshot(db,snapshotId,{crawlReport={},linkEquity=n
  }
 }
 
+function escapeLikePattern(raw){
+ const escaped=String(raw||'').trim().toLowerCase().replace(/[\\%_]/g,ch=>`\\${ch}`);
+ return `%${escaped}%`;
+}
+
 export function querySnapshotPages(db,snapshotId,{limit=100,offset=0,statusBucket='all',search='',sortBy='depth',sortDir='asc'}={}){
  const numericId=Number(snapshotId);
  const safeLimit=Math.min(1000,Math.max(1,Math.trunc(Number(limit)||100)));
@@ -245,12 +252,20 @@ export function querySnapshotPages(db,snapshotId,{limit=100,offset=0,statusBucke
   where.push('status >= 400');
  }else if(statusBucket==='thin'){
   where.push('status >= 200 AND status < 300 AND word_count < 150');
+ }else if(statusBucket==='orphans'){
+  where.push('incoming_count = 0 AND depth > 0');
+ }else if(statusBucket==='missing_title'){
+  where.push("status >= 200 AND status < 300 AND TRIM(title) = ''");
+ }else if(statusBucket==='missing_h1'){
+  where.push("status >= 200 AND status < 300 AND TRIM(h1) = ''");
+ }else if(statusBucket==='dup_title'){
+  where.push("status >= 200 AND status < 300 AND TRIM(title) != '' AND LOWER(TRIM(title)) IN (SELECT LOWER(TRIM(title)) FROM url_nodes WHERE snapshot_id = ? AND status >= 200 AND status < 300 AND TRIM(title) != '' GROUP BY LOWER(TRIM(title)) HAVING COUNT(*) > 1)");
+  params.push(numericId);
  }
 
  const trimmedSearch=String(search||'').trim().toLowerCase();
  if(trimmedSearch){
-  const escaped=trimmedSearch.replace(/[\\%_]/g,ch=>`\\${ch}`);
-  const pattern=`%${escaped}%`;
+  const pattern=escapeLikePattern(trimmedSearch);
   where.push("(LOWER(url) LIKE ? ESCAPE '\\' OR LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(h1) LIKE ? ESCAPE '\\')");
   params.push(pattern,pattern,pattern);
  }
@@ -266,6 +281,127 @@ export function querySnapshotPages(db,snapshotId,{limit=100,offset=0,statusBucke
   offset:safeOffset,
   pages:rows.map(mapUrlNodeRow)
  };
+}
+
+export function getSnapshotOverview(db,snapshotId){
+ const numericId=Number(snapshotId);
+ const snap=db.prepare('SELECT * FROM snapshots WHERE id = ?').get(numericId);
+ if(!snap)return null;
+
+ const sliceRow=db.prepare(`
+  SELECT
+   COUNT(*) AS totalPages,
+   SUM(CASE WHEN status >= 200 AND status < 300 THEN 1 ELSE 0 END) AS status2xx,
+   SUM(CASE WHEN status >= 300 AND status < 400 THEN 1 ELSE 0 END) AS status3xx,
+   SUM(CASE WHEN status >= 400 AND status < 500 THEN 1 ELSE 0 END) AS status4xx,
+   SUM(CASE WHEN status >= 500 THEN 1 ELSE 0 END) AS status5xx,
+   SUM(CASE WHEN status >= 200 AND status < 300 AND word_count < 150 THEN 1 ELSE 0 END) AS thinCount,
+   SUM(CASE WHEN incoming_count = 0 AND depth > 0 THEN 1 ELSE 0 END) AS orphanCount,
+   SUM(CASE WHEN status >= 200 AND status < 300 AND TRIM(title) = '' THEN 1 ELSE 0 END) AS missingTitleCount,
+   SUM(CASE WHEN status >= 200 AND status < 300 AND TRIM(h1) = '' THEN 1 ELSE 0 END) AS missingH1Count
+  FROM url_nodes
+  WHERE snapshot_id = ?
+ `).get(numericId);
+
+ const dupRow=db.prepare(`
+  SELECT COALESCE(SUM(cnt), 0) AS dupTitleCount FROM (
+   SELECT COUNT(*) AS cnt
+   FROM url_nodes
+   WHERE snapshot_id = ? AND status >= 200 AND status < 300 AND TRIM(title) != ''
+   GROUP BY LOWER(TRIM(title))
+   HAVING COUNT(*) > 1
+  )
+ `).get(numericId);
+
+ const findingRows=db.prepare('SELECT severity, status, COUNT(*) AS cnt FROM findings WHERE snapshot_id = ? GROUP BY severity, status').all(numericId);
+ const bySeverity={error:0,warning:0,info:0};
+ const byStatus={open:0,in_progress:0,fixed:0,ignored:0};
+ for(const row of findingRows){
+  const count=Number(row.cnt??0);
+  if(Object.hasOwn(bySeverity,row.severity))bySeverity[row.severity]+=count;
+  if(Object.hasOwn(byStatus,row.status))byStatus[row.status]+=count;
+ }
+
+ return {
+  id:snap.id,
+  origin:snap.origin,
+  startUrl:snap.start_url,
+  createdAt:snap.created_at,
+  crawledPages:snap.crawled_pages,
+  errors:snap.errors,
+  warnings:snap.warnings,
+  summary:JSON.parse(snap.summary_json),
+  slices:{
+   totalPages:Number(sliceRow?.totalPages??0),
+   status2xx:Number(sliceRow?.status2xx??0),
+   status3xx:Number(sliceRow?.status3xx??0),
+   status4xx:Number(sliceRow?.status4xx??0),
+   status5xx:Number(sliceRow?.status5xx??0),
+   thinCount:Number(sliceRow?.thinCount??0),
+   orphanCount:Number(sliceRow?.orphanCount??0),
+   missingTitleCount:Number(sliceRow?.missingTitleCount??0),
+   missingH1Count:Number(sliceRow?.missingH1Count??0),
+   dupTitleCount:Number(dupRow?.dupTitleCount??0)
+  },
+  findingsSummary:{bySeverity,byStatus}
+ };
+}
+
+export function getSnapshotPageDetail(db,snapshotId,url){
+ const numericId=Number(snapshotId);
+ const targetUrl=String(url||'');
+ const node=db.prepare('SELECT * FROM url_nodes WHERE snapshot_id = ? AND url = ?').get(numericId,targetUrl);
+ if(!node)return null;
+
+ const inCountRow=db.prepare('SELECT COUNT(*) AS cnt FROM link_edges WHERE snapshot_id = ? AND target_url = ?').get(numericId,targetUrl);
+ const outCountRow=db.prepare('SELECT COUNT(*) AS cnt FROM link_edges WHERE snapshot_id = ? AND source_url = ?').get(numericId,targetUrl);
+ const incomingLinks=db.prepare('SELECT source_url AS url, anchor, rel, is_internal FROM link_edges WHERE snapshot_id = ? AND target_url = ? ORDER BY source_url ASC LIMIT 200').all(numericId,targetUrl);
+ const outgoingLinks=db.prepare('SELECT target_url AS url, anchor, rel, is_internal FROM link_edges WHERE snapshot_id = ? AND source_url = ? ORDER BY is_internal DESC, target_url ASC LIMIT 200').all(numericId,targetUrl);
+ const findings=db.prepare('SELECT id, code, severity, url, message, status FROM findings WHERE snapshot_id = ? AND url = ? ORDER BY id ASC LIMIT 200').all(numericId,targetUrl);
+
+ return {
+  page:mapUrlNodeRow(node),
+  incomingTotal:Number(inCountRow?.cnt??0),
+  outgoingTotal:Number(outCountRow?.cnt??0),
+  incomingLinks,
+  outgoingLinks,
+  findings
+ };
+}
+
+export function querySnapshotFindings(db,snapshotId,{limit=200,offset=0,severity='all',status='all',code='',search=''}={}){
+ const numericId=Number(snapshotId);
+ const safeLimit=Math.min(500,Math.max(1,Math.trunc(Number(limit)||200)));
+ const safeOffset=Math.max(0,Math.trunc(Number(offset)||0));
+ const where=['snapshot_id = ?'];
+ const params=[numericId];
+
+ if(['error','warning','info'].includes(severity)){
+  where.push('severity = ?');
+  params.push(severity);
+ }
+ if(allowedFindingStatuses.has(status)){
+  where.push('status = ?');
+  params.push(status);
+ }
+ const trimmedCode=String(code||'').trim();
+ if(trimmedCode){
+  where.push('code = ?');
+  params.push(trimmedCode);
+ }
+ const trimmedSearch=String(search||'').trim().toLowerCase();
+ if(trimmedSearch){
+  const pattern=escapeLikePattern(trimmedSearch);
+  where.push("(LOWER(url) LIKE ? ESCAPE '\\' OR LOWER(code) LIKE ? ESCAPE '\\' OR LOWER(message) LIKE ? ESCAPE '\\')");
+  params.push(pattern,pattern,pattern);
+ }
+
+ const whereSql=where.join(' AND ');
+ const totalRow=db.prepare(`SELECT COUNT(*) AS cnt FROM findings WHERE ${whereSql}`).get(...params);
+ const total=Number(totalRow?.cnt??0);
+ const findings=db.prepare(`SELECT id, code, severity, url, message, status FROM findings WHERE ${whereSql} ORDER BY CASE severity WHEN 'error' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END ASC, id ASC LIMIT ? OFFSET ?`).all(...params,safeLimit,safeOffset);
+
+ return {total,limit:safeLimit,offset:safeOffset,findings};
 }
 
 export function saveCrawlSnapshot(db,crawlReport,linkEquity=null,{createdAt=new Date().toISOString()}={}){
