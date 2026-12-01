@@ -13,6 +13,7 @@ export const extCopy={
   tabExtract:'SERP',
   tabs:{
    overview:'Обзор',
+   analytics:'Аналитика',
    headings:'Заголовки',
    links:'Ссылки',
    images:'Картинки',
@@ -91,7 +92,17 @@ export const extCopy={
   mWords:'Слов',
   mIssues:'Замечания',
   okEmpty:'Критических замечаний по структуре, JSON-LD и AI-видимости не обнаружено.',
-  serpFoundPrefix:'SERP:'
+  serpFoundPrefix:'SERP:',
+  analyticsTitle:'Аналитика и графики страницы',
+  downloadHtmlBtn:'Скачать HTML-отчёт',
+  clearHistoryBtn:'Очистить историю',
+  reportDownloaded:'HTML-отчёт сохранён.',
+  historyCleared:'История аудитов URL очищена.',
+  historyNeedTwo:'Повторно просканируйте страницу для графика динамики (сейчас зафиксирован 1 срез).',
+  compareMetricScores:'Оценки',
+  compareMetricWords:'Слова',
+  compareMetricLcp:'LCP (мс)',
+  compareTitle:'Сравнение сохранённых страниц'
  },
  en:{
   badge:'activeTab only',
@@ -107,6 +118,7 @@ export const extCopy={
   tabExtract:'SERP',
   tabs:{
    overview:'Overview',
+   analytics:'Analytics',
    headings:'Headings',
    links:'Links',
    images:'Images',
@@ -185,7 +197,17 @@ export const extCopy={
   mWords:'Words',
   mIssues:'Findings',
   okEmpty:'No structural SEO, JSON-LD, DOM perf or AI-visibility issues detected.',
-  serpFoundPrefix:'SERP:'
+  serpFoundPrefix:'SERP:',
+  analyticsTitle:'Page Analytics & Charts',
+  downloadHtmlBtn:'Download HTML Report',
+  clearHistoryBtn:'Clear History',
+  reportDownloaded:'Standalone HTML audit report downloaded.',
+  historyCleared:'Audit history for this URL cleared.',
+  historyNeedTwo:'Re-inspect this page after changes to plot live score and speed drift (1 snapshot recorded).',
+  compareMetricScores:'Scores',
+  compareMetricWords:'Words',
+  compareMetricLcp:'LCP (ms)',
+  compareTitle:'Saved Pages Comparison'
  }
 };
 
@@ -695,7 +717,7 @@ export function buildDetailedInspection(snapshot,locale='en'){
   {label:'llms.txt',url:originUrl?safeHttpUrl(`${originUrl}/llms.txt`)?.href:null}
  ].filter(q=>Boolean(q.url));
 
- return {
+ const model={
   overview:{
    url:pageUrlObj?pageUrlObj.href:(snap.url||''),
    origin:originUrl,
@@ -800,6 +822,8 @@ export function buildDetailedInspection(snapshot,locale='en'){
    brief:snap.serp?.isSerp?buildSerpBriefFromSnapshot(snap,locale):null
   }
  };
+ model.analytics=computePageAnalytics(snap,model);
+ return model;
 }
 
 export function buildCompetitorOrSerpExport(snapshot){
@@ -1174,7 +1198,9 @@ export function buildSavedUrlEntry(snapshot,model){
   indexability:String(model?.overview?.indexability||'unknown'),
   wordCount:Number(model?.overview?.wordCount??snapshot?.wordCount??0)||0,
   geoScore:Number(model?.geo?.readyScore??0)||0,
+  overallScore:Number(model?.analytics?.overallScore??0)||0,
   lcpMs:model?.overview?.cwv?.lcpMs??null,
+  totalTransferKb:Number(model?.analytics?.resourceSummary?.totalTransferKb??0)||0,
   issueCount:Array.isArray(model?.overview?.evaluation?.findings)?model.overview.evaluation.findings.length:0,
   savedAt:new Date().toISOString()
  };
@@ -1215,4 +1241,352 @@ export function exportSerpResultsCsv(results,highlightPatterns=[]){
   ];
  });
  return [header,...rows].map(r=>r.map(safeCsvCell).join(',')).join('\n')+'\n';
+}
+
+function clampScore(v){
+ return Math.max(0,Math.min(100,Math.round(Number(v)||0)));
+}
+
+export function computePageAnalytics(snapshot,model){
+ const snap=snapshot||{};
+ const ov=model?.overview||{};
+ const hd=model?.headings||{};
+ const lk=model?.links||{};
+ const im=model?.images||{};
+ const sc=model?.schema||{};
+ const so=model?.social||{};
+ const geo=model?.geo||{};
+ const cwv=ov.cwv||{};
+
+ let metaScore=100;
+ if(ov.titleStatus==='missing')metaScore-=28;
+ else if(ov.titleStatus==='short'||ov.titleStatus==='long'||(ov.titlePixels||0)>580)metaScore-=12;
+ if(ov.descriptionStatus==='missing')metaScore-=18;
+ else if(ov.descriptionStatus==='short'||ov.descriptionStatus==='long'||(ov.descriptionPixels||0)>920)metaScore-=9;
+ if(ov.canonicalStatus==='missing')metaScore-=16;
+ else if(ov.canonicalStatus!=='self')metaScore-=8;
+ if(!ov.htmlLang)metaScore-=8;
+ if(!ov.hasViewport)metaScore-=12;
+ if(ov.indexability==='noindex')metaScore-=30;
+
+ let structScore=100;
+ const h1Count=Number(hd.counts?.h1||0);
+ if(h1Count===0)structScore-=30;
+ else if(h1Count>1)structScore-=18;
+ if((hd.total||0)===0)structScore-=20;
+ if((hd.jumpCount||0)>0)structScore-=Math.min(20,(hd.jumpCount||0)*8);
+ const wordCount=Number(ov.wordCount||0);
+ if(wordCount<120)structScore-=25;
+ else if(wordCount<300)structScore-=10;
+
+ const rawRes=snap.resources&&typeof snap.resources==='object'?snap.resources:{};
+ const rawCats=rawRes.categories&&typeof rawRes.categories==='object'?rawRes.categories:{};
+ const catMeta=[
+  ['document','Document'],
+  ['script','JS'],
+  ['stylesheet','CSS'],
+  ['image','Images'],
+  ['font','Fonts'],
+  ['fetch','Fetch/XHR'],
+  ['other','Other']
+ ];
+ const categories=catMeta.map(([key,label])=>({
+  key,
+  label,
+  count:Math.max(0,Number(rawCats[key]?.count||0)),
+  transferKb:Math.max(0,Number(Number(rawCats[key]?.transferKb||0).toFixed(1)))
+ }));
+ const catSumKb=categories.reduce((s,c)=>s+c.transferKb,0);
+ const totalTransferKb=Number(rawRes.totalTransferKb??catSumKb)||0;
+ const firstPartyKb=Number(rawRes.firstPartyKb??0)||0;
+ const thirdPartyKb=Number(rawRes.thirdPartyKb??0)||0;
+ const totalRequests=Math.max(0,Number(rawRes.totalRequests??categories.reduce((s,c)=>s+c.count,0))||0);
+ const thirdPartyRequests=Math.max(0,Number(rawRes.thirdPartyRequests??0)||0);
+ const thirdPartyPct=totalTransferKb>0?clampScore((thirdPartyKb/totalTransferKb)*100):0;
+ const heaviest=(Array.isArray(rawRes.heaviest)?rawRes.heaviest:[]).slice(0,8).map(item=>({
+  name:String(item?.name||'').slice(0,300),
+  host:String(item?.host||''),
+  category:String(item?.category||'other'),
+  isThirdParty:Boolean(item?.isThirdParty),
+  transferKb:Math.max(0,Number(Number(item?.transferKb||0).toFixed(1))),
+  durationMs:Math.max(0,Math.round(Number(item?.durationMs||0)))
+ }));
+
+ let perfScore=100;
+ if(cwv.ttfbMs!==null&&cwv.ttfbMs!==undefined){
+  if(cwv.ttfbMs>1800)perfScore-=22;
+  else if(cwv.ttfbMs>800)perfScore-=10;
+ }
+ if(cwv.fcpMs!==null&&cwv.fcpMs!==undefined){
+  if(cwv.fcpMs>3000)perfScore-=18;
+  else if(cwv.fcpMs>1800)perfScore-=8;
+ }
+ if(cwv.lcpMs!==null&&cwv.lcpMs!==undefined){
+  if(cwv.lcpMs>4000)perfScore-=28;
+  else if(cwv.lcpMs>2500)perfScore-=14;
+ }
+ if(cwv.cls!==null&&cwv.cls!==undefined){
+  if(cwv.cls>0.25)perfScore-=20;
+  else if(cwv.cls>0.1)perfScore-=10;
+ }
+ if((ov.blockingHeadScripts||0)>0)perfScore-=Math.min(18,(ov.blockingHeadScripts||0)*6);
+ if(totalTransferKb>3000)perfScore-=16;
+ else if(totalTransferKb>1500)perfScore-=8;
+
+ let linksMediaScore=100;
+ const linkTotal=Number(lk.total||0);
+ const imgTotal=Number(im.total||0);
+ if((lk.emptyAnchor||0)>0)linksMediaScore-=Math.min(18,(lk.emptyAnchor||0)*5);
+ if((lk.brokenCount||0)>0)linksMediaScore-=Math.min(35,(lk.brokenCount||0)*12);
+ if(linkTotal===0)linksMediaScore-=10;
+ if(imgTotal>0&&(im.missingAlt||0)>0){
+  const altRatio=(im.missingAlt||0)/imgTotal;
+  linksMediaScore-=Math.min(28,Math.round(altRatio*30)+4);
+ }
+ if((im.oversizedCount||0)>0)linksMediaScore-=Math.min(18,(im.oversizedCount||0)*6);
+ if((im.missingDimensions||0)>0)linksMediaScore-=Math.min(14,(im.missingDimensions||0)*4);
+ if(im.firstImageLazy)linksMediaScore-=10;
+
+ let schemaSocialScore=100;
+ if((sc.errorCount||0)>0)schemaSocialScore-=25;
+ if((sc.blockCount||0)===0)schemaSocialScore-=28;
+ const missingSocialCount=Array.isArray(so.missingRecommended)?so.missingRecommended.length:0;
+ schemaSocialScore-=missingSocialCount*12;
+
+ const scores={
+  metadata:clampScore(metaScore),
+  structure:clampScore(structScore),
+  performance:clampScore(perfScore),
+  linksMedia:clampScore(linksMediaScore),
+  schemaSocial:clampScore(schemaSocialScore),
+  aiGeo:clampScore(geo.readyScore??0)
+ };
+
+ const overallScore=clampScore(
+  scores.metadata*0.20+
+  scores.structure*0.15+
+  scores.performance*0.20+
+  scores.linksMedia*0.15+
+  scores.schemaSocial*0.15+
+  scores.aiGeo*0.15
+ );
+ const grade=overallScore>=85?'A':(overallScore>=70?'B':(overallScore>=55?'C':'D'));
+
+ const timelineDefs=[
+  ['ttfb','TTFB',cwv.ttfbMs,800,1800],
+  ['fcp','FCP',cwv.fcpMs,1800,3000],
+  ['domInteractive','DOM Ready',cwv.domInteractiveMs,2000,3500],
+  ['lcp','LCP',cwv.lcpMs,2500,4000],
+  ['load','Load',cwv.loadMs,3000,5500]
+ ];
+ const cwvTimeline=[];
+ for(const [key,label,rawMs,okMax,warnMax] of timelineDefs){
+  if(rawMs===null||rawMs===undefined||!Number.isFinite(Number(rawMs)))continue;
+  const ms=Math.max(0,Math.round(Number(rawMs)));
+  const tone=ms<=okMax?'ok':(ms<=warnMax?'warn':'err');
+  cwvTimeline.push({key,label,ms,tone});
+ }
+
+ const rawTermCounts=Array.isArray(snap.topTermCounts)&&snap.topTermCounts.length>0
+  ?snap.topTermCounts
+  :(Array.isArray(snap.topTerms)?snap.topTerms.map(t=>({term:String(t),count:1,densityPct:0})):[]);
+ const topTerms=rawTermCounts
+  .filter(item=>item&&String(item.term||'').trim())
+  .slice(0,10)
+  .map(item=>({
+   term:String(item.term).trim().slice(0,60),
+   count:Math.max(1,Math.round(Number(item.count||1))),
+   densityPct:Math.max(0,Number(Number(item.densityPct||0).toFixed(2)))
+  }));
+
+ return {
+  scores,
+  overallScore,
+  grade,
+  cwvTimeline,
+  resourceSummary:{
+   totalRequests,
+   totalTransferKb:Number(totalTransferKb.toFixed(1)),
+   firstPartyKb:Number(firstPartyKb.toFixed(1)),
+   thirdPartyKb:Number(thirdPartyKb.toFixed(1)),
+   thirdPartyRequests,
+   thirdPartyPct,
+   categories,
+   heaviest
+  },
+  topTerms
+ };
+}
+
+export function appendAuditHistory(historyMap,snapshot,model,{maxUrls=60,maxPerUrl=25,nowIso}={}){
+ const u=safeHttpUrl(snapshot?.url);
+ if(!u)return historyMap&&typeof historyMap==='object'?{...historyMap}:{};
+ const urlKey=u.href;
+ const next=historyMap&&typeof historyMap==='object'?{...historyMap}:{};
+ const existing=Array.isArray(next[urlKey])?next[urlKey].slice():[];
+ const ts=nowIso||new Date().toISOString();
+ const point={
+  ts,
+  overallScore:clampScore(model?.analytics?.overallScore??0),
+  geoScore:clampScore(model?.geo?.readyScore??0),
+  lcpMs:model?.overview?.cwv?.lcpMs!==null&&model?.overview?.cwv?.lcpMs!==undefined?Math.round(Number(model.overview.cwv.lcpMs)):null,
+  wordCount:Math.max(0,Math.round(Number(model?.overview?.wordCount??snapshot?.wordCount??0)||0)),
+  issueCount:Array.isArray(model?.overview?.evaluation?.findings)?model.overview.evaluation.findings.length:0,
+  totalTransferKb:Number(Number(model?.analytics?.resourceSummary?.totalTransferKb??0).toFixed(1))||0
+ };
+
+ const prev=existing[existing.length-1];
+ if(prev){
+  const prevMs=Date.parse(prev.ts);
+  const currMs=Date.parse(ts);
+  const withinWindow=Number.isFinite(prevMs)&&Number.isFinite(currMs)&&Math.abs(currMs-prevMs)<=15000;
+  const sameMetrics=
+   prev.overallScore===point.overallScore&&
+   prev.geoScore===point.geoScore&&
+   prev.lcpMs===point.lcpMs&&
+   prev.wordCount===point.wordCount&&
+   prev.issueCount===point.issueCount&&
+   prev.totalTransferKb===point.totalTransferKb;
+  if(withinWindow&&sameMetrics){
+   existing[existing.length-1]={...prev,ts};
+   next[urlKey]=existing;
+   return next;
+  }
+ }
+
+ existing.push(point);
+ next[urlKey]=existing.slice(-Math.max(1,maxPerUrl));
+
+ const keys=Object.keys(next);
+ if(keys.length>maxUrls){
+  keys.sort((a,b)=>{
+   const la=next[a]?.[next[a].length-1]?.ts||'';
+   const lb=next[b]?.[next[b].length-1]?.ts||'';
+   return la<lb?-1:(la>lb?1:0);
+  });
+  for(const oldKey of keys.slice(0,keys.length-maxUrls)){
+   delete next[oldKey];
+  }
+ }
+ return next;
+}
+
+export function computeHistoryDelta(entries){
+ if(!Array.isArray(entries)||entries.length<2)return null;
+ const previous=entries[entries.length-2];
+ const latest=entries[entries.length-1];
+ if(!previous||!latest)return null;
+ const lcpDelta=(latest.lcpMs!==null&&latest.lcpMs!==undefined&&previous.lcpMs!==null&&previous.lcpMs!==undefined)
+  ?Math.round(Number(latest.lcpMs)-Number(previous.lcpMs))
+  :null;
+ return {
+  count:entries.length,
+  previous,
+  latest,
+  deltas:{
+   overallScore:Math.round(Number(latest.overallScore||0)-Number(previous.overallScore||0)),
+   geoScore:Math.round(Number(latest.geoScore||0)-Number(previous.geoScore||0)),
+   lcpMs:lcpDelta,
+   wordCount:Math.round(Number(latest.wordCount||0)-Number(previous.wordCount||0)),
+   issueCount:Math.round(Number(latest.issueCount||0)-Number(previous.issueCount||0)),
+   totalTransferKb:Number((Number(latest.totalTransferKb||0)-Number(previous.totalTransferKb||0)).toFixed(1))
+  }
+ };
+}
+
+function escapeHtml(value){
+ return String(value??'')
+  .replaceAll('&','&amp;')
+  .replaceAll('<','&lt;')
+  .replaceAll('>','&gt;')
+  .replaceAll('"','&quot;')
+  .replaceAll('\'','&#39;');
+}
+
+export function buildStandaloneAuditHtml(snapshot,model,historyEntries=[],locale='en'){
+ const isRu=locale==='ru';
+ const ov=model?.overview||{};
+ const an=model?.analytics||computePageAnalytics(snapshot,model);
+ const sc=an.scores||{};
+ const resSum=an.resourceSummary||{};
+ const cwv=ov.cwv||{};
+ const findings=Array.isArray(ov.evaluation?.findings)?ov.evaluation.findings:[];
+ const terms=Array.isArray(an.topTerms)?an.topTerms:[];
+ const generatedAt=new Date().toISOString();
+ const verifiedPageUrl=safeHttpUrl(ov.url||snapshot?.url)?.href||null;
+ const displayPageUrl=verifiedPageUrl||String(ov.url||snapshot?.url||'');
+ const renderedUrlNode=verifiedPageUrl
+  ?`<a href="${escapeHtml(verifiedPageUrl)}">${escapeHtml(displayPageUrl)}</a>`
+  :escapeHtml(displayPageUrl);
+
+ const scoreRows=[
+  ['Metadata',sc.metadata??0],
+  ['Structure',sc.structure??0],
+  ['Performance',sc.performance??0],
+  ['Links & Media',sc.linksMedia??0],
+  ['Schema & Social',sc.schemaSocial??0],
+  ['AI / GEO',sc.aiGeo??0]
+ ].map(([label,val])=>`<tr><td>${escapeHtml(label)}</td><td>${escapeHtml(val)} / 100</td></tr>`).join('');
+
+ const findingsRows=findings.length===0
+  ?`<tr><td colspan="3">${escapeHtml(extCopy[locale]?.okEmpty||'No findings.')}</td></tr>`
+  :findings.map(f=>`<tr><td>${escapeHtml(String(f.severity||'info').toUpperCase())}</td><td><code>${escapeHtml(f.code)}</code></td><td>${escapeHtml(f.message)}</td></tr>`).join('');
+
+ const termsRows=terms.length===0
+  ?'<tr><td colspan="3">-</td></tr>'
+  :terms.map(t=>`<tr><td>${escapeHtml(t.term)}</td><td>${escapeHtml(t.count)}</td><td>${escapeHtml(t.densityPct)}%</td></tr>`).join('');
+
+ const historyRows=Array.isArray(historyEntries)&&historyEntries.length>0
+  ?historyEntries.slice(-10).map(h=>`<tr><td>${escapeHtml(h.ts)}</td><td>${escapeHtml(h.overallScore)}</td><td>${escapeHtml(h.geoScore)}</td><td>${escapeHtml(h.lcpMs??'-')}</td><td>${escapeHtml(h.issueCount)}</td></tr>`).join('')
+  :'<tr><td colspan="5">-</td></tr>';
+
+ const titleHeading=isRu?'Отчёт Reproleaf: SEO, CWV и AI/GEO':'Reproleaf Audit Report: SEO, CWV & AI/GEO';
+ return `<!doctype html>
+<html lang="${escapeHtml(isRu?'ru':'en')}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeHtml(titleHeading)} — ${escapeHtml(ov.title||displayPageUrl)}</title>
+<style>
+body{margin:0;padding:32px;background:#fff;color:#111;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;max-width:960px;margin-inline:auto}
+h1{font-size:22px;margin:0 0 4px}
+h2{font-size:15px;margin:24px 0 8px;padding-bottom:6px;border-bottom:1px solid #ebedf0}
+.meta{color:#6b7280;font-size:12px;margin-bottom:18px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.kpi{border:1px solid #ebedf0;border-radius:4px;padding:10px 12px}
+.kpi-val{font-size:20px;font-weight:700}
+.kpi-lbl{font-size:12px;color:#6b7280}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:12px}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid #ebedf0;vertical-align:top}
+th{color:#6b7280;font-weight:600;background:#f7f8fa}
+code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
+@media print{body{padding:12px}}
+</style>
+</head>
+<body>
+<h1>${escapeHtml(titleHeading)}</h1>
+<div class="meta">URL: ${renderedUrlNode} &middot; Generated: ${escapeHtml(generatedAt)}</div>
+<div class="kpis">
+<div class="kpi"><div class="kpi-val">${escapeHtml(an.overallScore)}/100 (${escapeHtml(an.grade)})</div><div class="kpi-lbl">Overall Score</div></div>
+<div class="kpi"><div class="kpi-val">${escapeHtml(sc.aiGeo??0)}/100</div><div class="kpi-lbl">AI / GEO Score</div></div>
+<div class="kpi"><div class="kpi-val">${escapeHtml(resSum.totalTransferKb??0)} KB</div><div class="kpi-lbl">${escapeHtml(resSum.totalRequests??0)} requests (${escapeHtml(resSum.thirdPartyPct??0)}% 3p)</div></div>
+<div class="kpi"><div class="kpi-val">${escapeHtml(cwv.lcpMs!==null&&cwv.lcpMs!==undefined?`${cwv.lcpMs} ms`:'-')}</div><div class="kpi-lbl">LCP / CLS: ${escapeHtml(cwv.cls!==null&&cwv.cls!==undefined?cwv.cls:'-')}</div></div>
+</div>
+<h2>6-Axis Score Breakdown</h2>
+<table><thead><tr><th>Axis</th><th>Score</th></tr></thead><tbody>${scoreRows}</tbody></table>
+<h2>Metadata &amp; Core Web Vitals</h2>
+<table><tbody>
+<tr><th>Title</th><td>${escapeHtml(ov.title||'(missing)')} (${escapeHtml(ov.titleLength||0)} chars, ${escapeHtml(ov.titlePixels||0)}px)</td></tr>
+<tr><th>Description</th><td>${escapeHtml(ov.description||'(missing)')} (${escapeHtml(ov.descriptionLength||0)} chars, ${escapeHtml(ov.descriptionPixels||0)}px)</td></tr>
+<tr><th>Canonical</th><td>${escapeHtml(ov.canonical||'(missing)')} (${escapeHtml(ov.canonicalStatus||'-')})</td></tr>
+<tr><th>TTFB / FCP / LCP</th><td>${escapeHtml(cwv.ttfbMs??'-')} ms / ${escapeHtml(cwv.fcpMs??'-')} ms / ${escapeHtml(cwv.lcpMs??'-')} ms</td></tr>
+</tbody></table>
+<h2>Findings (${escapeHtml(findings.length)})</h2>
+<table><thead><tr><th>Severity</th><th>Code</th><th>Message</th></tr></thead><tbody>${findingsRows}</tbody></table>
+<h2>Top Page Terms</h2>
+<table><thead><tr><th>Term</th><th>Count</th><th>Density</th></tr></thead><tbody>${termsRows}</tbody></table>
+<h2>Audit History</h2>
+<table><thead><tr><th>Timestamp</th><th>Overall</th><th>AI/GEO</th><th>LCP (ms)</th><th>Findings</th></tr></thead><tbody>${historyRows}</tbody></table>
+</body>
+</html>\n`;
 }

@@ -47,12 +47,62 @@ export async function extractActivePageDom(){
  }).filter(l=>l.href.length>0);
 
  const resourceSizeByUrl=new Map();
+ const pageBareHost=location.hostname.replace(/^www\./,'').toLowerCase();
+ const resourceBuckets={
+  document:{count:0,bytes:0},
+  script:{count:0,bytes:0},
+  stylesheet:{count:0,bytes:0},
+  image:{count:0,bytes:0},
+  font:{count:0,bytes:0},
+  fetch:{count:0,bytes:0},
+  other:{count:0,bytes:0}
+ };
+ const resourceItems=[];
+ let firstPartyBytes=0;
+ let thirdPartyBytes=0;
+ let thirdPartyRequests=0;
+ let totalResourceRequests=0;
+ const classifyResource=(initiator,urlStr)=>{
+  const init=String(initiator||'').toLowerCase();
+  const pathLower=String(urlStr||'').split(/[?#]/)[0].toLowerCase();
+  if(/\.(?:woff2?|ttf|otf|eot)$/.test(pathLower))return 'font';
+  if(/\.css$/.test(pathLower)||init==='css')return 'stylesheet';
+  if(/\.(?:m?js)$/.test(pathLower)||init==='script')return 'script';
+  if(/\.(?:png|jpe?g|webp|avif|svg|gif|ico)$/.test(pathLower)||init==='img'||init==='image')return 'image';
+  if(init==='link')return 'stylesheet';
+  if(init==='fetch'||init==='xmlhttprequest')return 'fetch';
+  if(init==='navigation'||init==='document')return 'document';
+  return 'other';
+ };
  try{
   for(const resEntry of (performance.getEntriesByType?.('resource')||[])){
-   if(resEntry?.name){
-    const sz=Number(resEntry.transferSize||resEntry.encodedBodySize||0);
-    if(sz>0)resourceSizeByUrl.set(resEntry.name,sz);
+   if(!resEntry?.name)continue;
+   const sz=Number(resEntry.transferSize||resEntry.encodedBodySize||0);
+   if(sz>0)resourceSizeByUrl.set(resEntry.name,sz);
+   let resHost=pageBareHost;
+   try{
+    resHost=new URL(resEntry.name,location.href).hostname.replace(/^www\./,'').toLowerCase()||pageBareHost;
+   }catch{}
+   const isThirdParty=Boolean(pageBareHost&&resHost&&resHost!==pageBareHost);
+   const cat=classifyResource(resEntry.initiatorType,resEntry.name);
+   const durMs=Math.max(0,Math.round(Number(resEntry.duration||0)));
+   totalResourceRequests+=1;
+   resourceBuckets[cat].count+=1;
+   resourceBuckets[cat].bytes+=sz;
+   if(isThirdParty){
+    thirdPartyRequests+=1;
+    thirdPartyBytes+=sz;
+   }else{
+    firstPartyBytes+=sz;
    }
+   resourceItems.push({
+    name:String(resEntry.name).slice(0,300),
+    host:resHost,
+    category:cat,
+    isThirdParty,
+    transferKb:Number((sz/1024).toFixed(1)),
+    durationMs:durMs
+   });
   }
  }catch{}
 
@@ -146,19 +196,54 @@ export async function extractActivePageDom(){
  const hasFaq=jsonLdTypes.includes('FAQPage')||Boolean(document.querySelector('details'))||/\b(?:faq|вопросы|ответы)\b/i.test(headings.map(h=>h.text).join(' '));
  const hasPricing=jsonLdTypes.includes('Offer')||jsonLdTypes.includes('Product')||/(?:[$€£₽]\s?\d|\/mo\b|pricing|тариф|цена)/i.test(bodyText);
 
+ const stopWords=new Set([
+  'that','this','with','from','your','have','will','what','when','where','which','their','about','more','some','such','into','over','also','only','than','then','them','they','were','been','being','there','here','other','most','very','just','make','like','each','does','using','used','page','site','http','https',
+  'этот','этой','этих','того','чтобы','когда','очень','более','если','может','будет','были','быть','есть','также','только','через','после','между','свой','своих','всех','всей','наши','ваши','сайт','страница','страницы'
+ ]);
  const termFreq=new Map();
+ const filteredTermFreq=new Map();
  for(const w of (bodyText.toLowerCase().match(/[\p{L}\p{N}-]{4,}/gu)||[])){
   termFreq.set(w,(termFreq.get(w)||0)+1);
+  if(!stopWords.has(w))filteredTermFreq.set(w,(filteredTermFreq.get(w)||0)+1);
  }
  const topTerms=[...termFreq.entries()].sort((a,b)=>b[1]-a[1]).slice(0,25).map(([t])=>t);
+ const topTermCounts=[...filteredTermFreq.entries()]
+  .sort((a,b)=>b[1]-a[1])
+  .slice(0,12)
+  .map(([term,count])=>({
+   term,
+   count,
+   densityPct:words.length>0?Number(((count/words.length)*100).toFixed(2)):0
+  }));
 
- let cwv={ttfbMs:null,domInteractiveMs:null,loadMs:null,transferKb:null,protocol:'',redirectCount:0,fcpMs:null,lcpMs:null,lcpSelector:null,cls:null};
+ let cwv={ttfbMs:null,domInteractiveMs:null,loadMs:null,dnsMs:null,connectMs:null,transferKb:null,protocol:'',redirectCount:0,fcpMs:null,lcpMs:null,lcpSelector:null,cls:null};
  try{
   const nav=performance.getEntriesByType?.('navigation')?.[0];
   if(nav){
    cwv.ttfbMs=nav.responseStart>0?Math.round(nav.responseStart):null;
    cwv.domInteractiveMs=nav.domInteractive>0?Math.round(nav.domInteractive):null;
    cwv.loadMs=nav.loadEventEnd>0?Math.round(nav.loadEventEnd):null;
+   if(typeof nav.domainLookupEnd==='number'&&typeof nav.domainLookupStart==='number'&&nav.domainLookupEnd>=nav.domainLookupStart){
+    cwv.dnsMs=Math.max(0,Math.round(nav.domainLookupEnd-nav.domainLookupStart));
+   }
+   if(typeof nav.connectEnd==='number'&&typeof nav.connectStart==='number'&&nav.connectEnd>=nav.connectStart){
+    cwv.connectMs=Math.max(0,Math.round(nav.connectEnd-nav.connectStart));
+   }
+   const navBytes=Number(nav.transferSize||nav.encodedBodySize||0);
+   if(navBytes>0){
+    totalResourceRequests+=1;
+    resourceBuckets.document.count+=1;
+    resourceBuckets.document.bytes+=navBytes;
+    firstPartyBytes+=navBytes;
+    resourceItems.push({
+     name:String(location.href).slice(0,300),
+     host:pageBareHost,
+     category:'document',
+     isThirdParty:false,
+     transferKb:Number((navBytes/1024).toFixed(1)),
+     durationMs:Math.max(0,Math.round(Number(nav.responseEnd||nav.duration||0)))
+    });
+   }
    cwv.transferKb=nav.transferSize>0?Math.round(nav.transferSize/1024):null;
    cwv.protocol=nav.nextHopProtocol?String(nav.nextHopProtocol):'';
    cwv.redirectCount=Number.isInteger(nav.redirectCount)?nav.redirectCount:0;
@@ -287,6 +372,28 @@ export async function extractActivePageDom(){
  for(const h of headings)markdownLines.push(`${'#'.repeat(h.level)} ${h.text}`);
  for(const p of paragraphs.slice(0,25))markdownLines.push(p);
 
+ const totalResourceBytes=firstPartyBytes+thirdPartyBytes;
+ const resources={
+  totalRequests:totalResourceRequests,
+  totalTransferKb:Number((totalResourceBytes/1024).toFixed(1)),
+  firstPartyKb:Number((firstPartyBytes/1024).toFixed(1)),
+  thirdPartyKb:Number((thirdPartyBytes/1024).toFixed(1)),
+  thirdPartyRequests,
+  categories:{
+   document:{count:resourceBuckets.document.count,transferKb:Number((resourceBuckets.document.bytes/1024).toFixed(1))},
+   script:{count:resourceBuckets.script.count,transferKb:Number((resourceBuckets.script.bytes/1024).toFixed(1))},
+   stylesheet:{count:resourceBuckets.stylesheet.count,transferKb:Number((resourceBuckets.stylesheet.bytes/1024).toFixed(1))},
+   image:{count:resourceBuckets.image.count,transferKb:Number((resourceBuckets.image.bytes/1024).toFixed(1))},
+   font:{count:resourceBuckets.font.count,transferKb:Number((resourceBuckets.font.bytes/1024).toFixed(1))},
+   fetch:{count:resourceBuckets.fetch.count,transferKb:Number((resourceBuckets.fetch.bytes/1024).toFixed(1))},
+   other:{count:resourceBuckets.other.count,transferKb:Number((resourceBuckets.other.bytes/1024).toFixed(1))}
+  },
+  heaviest:resourceItems
+   .slice()
+   .sort((a,b)=>(b.transferKb-a.transferKb)||(b.durationMs-a.durationMs))
+   .slice(0,8)
+ };
+
  return {
   url:location.href,
   origin:location.origin,
@@ -315,10 +422,12 @@ export async function extractActivePageDom(){
   hreflangs,
   wordCount:words.length,
   cwv,
+  resources,
   hasTable,
   hasFaq,
   hasPricing,
   topTerms,
+  topTermCounts,
   serp,
   packet:{
    schemaVersion:1,

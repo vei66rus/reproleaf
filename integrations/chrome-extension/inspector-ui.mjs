@@ -2,10 +2,13 @@ import {
  LOCAL_SEARCH_DOMAINS,
  LOCAL_SEARCH_LANGUAGES,
  LOCAL_SEARCH_LOCATIONS,
+ appendAuditHistory,
  buildCompetitorOrSerpExport,
  buildDetailedInspection,
  buildLocalSearchUrl,
  buildSavedUrlEntry,
+ buildStandaloneAuditHtml,
+ computeHistoryDelta,
  exportImagesCsv,
  exportLinksCsv,
  exportSavedUrlsCsv,
@@ -28,7 +31,8 @@ import {
 const SESSION_SNAPSHOT_KEY='reproleafLastSnapshot';
 const SAVED_URLS_KEY='reproleafSavedUrls';
 const SEARCH_TOOLS_KEY='reproleafSearchTools';
-const INSPECT_TABS=['overview','headings','links','images','schema','social','geo','serp'];
+const AUDIT_HISTORY_KEY='reproleafAuditHistory';
+const INSPECT_TABS=['overview','analytics','headings','links','images','schema','social','geo','serp'];
 const WORKFLOW_TABS=['saved','searchTools'];
 const DEFAULT_SEARCH_TOOLS={
  positionNumbers:true,
@@ -102,6 +106,39 @@ export function initInspectorUi({mode='popup'}={}){
  let savedUrls=[];
  let searchToolsState={...DEFAULT_SEARCH_TOOLS};
  let lastSerpOverlayResult=null;
+ let auditHistory={};
+ let savedCompareMetric='scores';
+ const activeCharts=new Map();
+
+ function destroyCharts(){
+  for(const chart of activeCharts.values()){
+   try{chart.destroy();}catch{}
+  }
+  activeCharts.clear();
+ }
+
+ function createChart(canvasEl,config){
+  if(!canvasEl||typeof globalThis.Chart!=='function')return null;
+  const ctx=canvasEl.getContext?.('2d');
+  if(!ctx)return null;
+  const chartKey=canvasEl.id||`chart-${activeCharts.size+1}`;
+  if(activeCharts.has(chartKey)){
+   try{activeCharts.get(chartKey).destroy();}catch{}
+   activeCharts.delete(chartKey);
+  }
+  const merged={
+   ...config,
+   options:{
+    responsive:true,
+    maintainAspectRatio:false,
+    animation:false,
+    ...(config.options||{})
+   }
+  };
+  const instance=new globalThis.Chart(ctx,merged);
+  activeCharts.set(chartKey,instance);
+  return instance;
+ }
 
  function copyText(text,successKey){
   const t=extCopy[locale];
@@ -153,13 +190,50 @@ export function initInspectorUi({mode='popup'}={}){
   }catch{}
  }
 
+ async function persistAuditHistory(){
+  try{
+   if(globalThis.chrome?.storage?.local){
+    await chrome.storage.local.set({[AUDIT_HISTORY_KEY]:auditHistory});
+   }
+  }catch{}
+ }
+
+ async function recordCurrentHistory(){
+  if(!activeSnapshot||!model)return;
+  auditHistory=appendAuditHistory(auditHistory,activeSnapshot,model);
+  await persistAuditHistory();
+ }
+
+ function downloadHtmlReport(){
+  if(!activeSnapshot||!model)return;
+  const urlKey=model.overview?.url||activeSnapshot.url||'';
+  const hist=Array.isArray(auditHistory?.[urlKey])?auditHistory[urlKey]:[];
+  const html=buildStandaloneAuditHtml(activeSnapshot,model,hist,locale);
+  const blob=new Blob([html],{type:'text/html;charset=utf-8'});
+  const blobUrl=URL.createObjectURL(blob);
+  const hostSlug=(()=>{
+   try{return new URL(urlKey).hostname.replace(/[^a-z0-9.-]/gi,'_');}catch{return 'page';}
+  })();
+  const a=document.createElement('a');
+  a.href=blobUrl;
+  a.download=`reproleaf-audit-${hostSlug}.html`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(blobUrl),1000);
+  setStatus(extCopy[locale].reportDownloaded);
+ }
+
  async function loadLocalState(){
   try{
    if(globalThis.chrome?.storage?.local){
-    const stored=await chrome.storage.local.get([SAVED_URLS_KEY,SEARCH_TOOLS_KEY]);
+    const stored=await chrome.storage.local.get([SAVED_URLS_KEY,SEARCH_TOOLS_KEY,AUDIT_HISTORY_KEY]);
     if(Array.isArray(stored?.[SAVED_URLS_KEY]))savedUrls=stored[SAVED_URLS_KEY].slice(0,100);
     if(stored?.[SEARCH_TOOLS_KEY]&&typeof stored[SEARCH_TOOLS_KEY]==='object'){
      searchToolsState={...DEFAULT_SEARCH_TOOLS,...stored[SEARCH_TOOLS_KEY]};
+    }
+    if(stored?.[AUDIT_HISTORY_KEY]&&typeof stored[AUDIT_HISTORY_KEY]==='object'&&!Array.isArray(stored[AUDIT_HISTORY_KEY])){
+     auditHistory=stored[AUDIT_HISTORY_KEY];
     }
    }
   }catch{}
@@ -246,6 +320,7 @@ export function initInspectorUi({mode='popup'}={}){
    activeSnapshot=snapshot;
    model=buildDetailedInspection(snapshot,locale);
    await saveSessionSnapshot(snapshot);
+   await recordCurrentHistory();
    setStatus(t.doneInspect);
    render();
    return snapshot;
@@ -289,6 +364,7 @@ export function initInspectorUi({mode='popup'}={}){
    activeSnapshot={...activeSnapshot,linkChecks};
    model=buildDetailedInspection(activeSnapshot,locale);
    await saveSessionSnapshot(activeSnapshot);
+   await recordCurrentHistory();
    setStatus(`${t.doneCheckLinks} ${model.links.checkedCount} (broken: ${model.links.brokenCount})`);
    render();
   }catch{
@@ -310,6 +386,7 @@ export function initInspectorUi({mode='popup'}={}){
    activeSnapshot={...activeSnapshot,rawDiffProbe};
    model=buildDetailedInspection(activeSnapshot,locale);
    await saveSessionSnapshot(activeSnapshot);
+   await recordCurrentHistory();
    setStatus(rawDiffProbe.ok?t.doneDiff:t.failDiff);
    render();
   }catch{
@@ -336,6 +413,7 @@ export function initInspectorUi({mode='popup'}={}){
    activeSnapshot={...activeSnapshot,geoProbe:probe};
    model=buildDetailedInspection(activeSnapshot,locale);
    await saveSessionSnapshot(activeSnapshot);
+   await recordCurrentHistory();
    setStatus(t.doneGeoProbe);
    render();
   }catch{
@@ -348,6 +426,7 @@ export function initInspectorUi({mode='popup'}={}){
   if(tabId==='searchTools')return null;
   if(!model)return null;
   if(tabId==='overview')return model.overview.evaluation.findings.length;
+  if(tabId==='analytics')return model.analytics?.overallScore??null;
   if(tabId==='headings')return model.headings.total;
   if(tabId==='links')return model.links.total;
   if(tabId==='images')return model.images.total;
@@ -498,6 +577,119 @@ export function initInspectorUi({mode='popup'}={}){
   ]));
  }
 
+ function renderAnalytics(body){
+  const t=extCopy[locale];
+  const an=model.analytics;
+  const sc=an.scores;
+  const resSum=an.resourceSummary;
+  const urlKey=model.overview?.url||activeSnapshot?.url||'';
+  const urlHistory=Array.isArray(auditHistory?.[urlKey])?auditHistory[urlKey]:[];
+  const deltaInfo=computeHistoryDelta(urlHistory);
+
+  body.appendChild(el('div',{className:'rl-kpis'},[
+   el('div',{className:'rl-kpi'},[el('div',{className:'rl-kpi-val'},`${an.overallScore}/100 · ${an.grade}`),el('div',{className:'rl-kpi-lbl'},'Overall Score')]),
+   el('div',{className:'rl-kpi'},[el('div',{className:'rl-kpi-val'},`${sc.aiGeo}/100`),el('div',{className:'rl-kpi-lbl'},'AI / GEO Score')]),
+   el('div',{className:'rl-kpi'},[el('div',{className:'rl-kpi-val'},`${resSum.totalTransferKb} KB`),el('div',{className:'rl-kpi-lbl'},`${resSum.totalRequests} requests`)]),
+   el('div',{className:'rl-kpi'},[el('div',{className:'rl-kpi-val'},`${resSum.thirdPartyPct}%`),el('div',{className:'rl-kpi-lbl'},`${resSum.thirdPartyRequests} 3rd-party`)])
+  ]));
+
+  body.appendChild(el('div',{className:'rl-toolbar'},[
+   el('div',{className:'rl-actions'},[
+    el('button',{type:'button',className:'rl-btn rl-btn-sm rl-btn-primary',id:'an-download-html'},t.downloadHtmlBtn),
+    el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'an-clear-history',disabled:urlHistory.length===0},`${t.clearHistoryBtn}${urlHistory.length>0?` (${urlHistory.length})`:''}`)
+   ])
+  ]));
+
+  if(deltaInfo){
+   const d=deltaInfo.deltas;
+   const fmtSigned=(val,suffix='')=>`${val>0?'+':''}${val}${suffix}`;
+   const item=(label,val,suffix,invertGood=false)=>{
+    if(val===null||val===undefined)return null;
+    const tone=val===0?'neutral':((invertGood?val<0:val>0)?'ok':'err');
+    return el('span',{className:'rl-delta-item'},[
+     el('span',{className:'rl-delta-lbl'},`${label}:`),
+     el('strong',{className:`rl-val-${tone}`},fmtSigned(val,suffix))
+    ]);
+   };
+   body.appendChild(el('div',{className:'rl-delta-strip'},[
+    item('Score',d.overallScore,''),
+    item('AI/GEO',d.geoScore,''),
+    item('LCP',d.lcpMs,'ms',true),
+    item('Words',d.wordCount,''),
+    item('Findings',d.issueCount,'',true)
+   ]));
+  }
+
+  const hasResources=resSum.categories.some(c=>c.transferKb>0);
+  const hasTiming=an.cwvTimeline.length>0;
+  const hasTerms=an.topTerms.length>0;
+
+  body.appendChild(el('div',{className:'rl-chart-grid'},[
+   el('section',{className:'rl-chart-card'},[
+    el('div',{className:'rl-chart-head'},[
+     el('h2',{className:'rl-chart-title'},'6-Axis SEO & AI/GEO Radar'),
+     pill(`${an.overallScore}/100`,an.overallScore>=80?'ok':(an.overallScore>=60?'warn':'err'))
+    ]),
+    el('div',{className:'rl-chart-wrap'},el('canvas',{id:'rl-chart-radar'}))
+   ]),
+   el('section',{className:'rl-chart-card'},[
+    el('div',{className:'rl-chart-head'},[
+     el('h2',{className:'rl-chart-title'},'Resource Weight (KB)'),
+     el('span',{className:'rl-meta-inline'},`${resSum.firstPartyKb} KB 1p / ${resSum.thirdPartyKb} KB 3p`)
+    ]),
+    hasResources
+     ?el('div',{className:'rl-chart-wrap'},el('canvas',{id:'rl-chart-resources'}))
+     :el('div',{className:'rl-muted'},'No ResourceTiming byte sizes reported on this tab yet.')
+   ]),
+   el('section',{className:'rl-chart-card'},[
+    el('div',{className:'rl-chart-head'},[
+     el('h2',{className:'rl-chart-title'},'Navigation & CWV Timing (ms)')
+    ]),
+    hasTiming
+     ?el('div',{className:'rl-chart-wrap'},el('canvas',{id:'rl-chart-timing'}))
+     :el('div',{className:'rl-muted'},'Navigation and paint timing metrics are not available.')
+   ]),
+   el('section',{className:'rl-chart-card'},[
+    el('div',{className:'rl-chart-head'},[
+     el('h2',{className:'rl-chart-title'},'Top Page Terms')
+    ]),
+    hasTerms
+     ?el('div',{className:'rl-chart-wrap'},el('canvas',{id:'rl-chart-terms'}))
+     :el('div',{className:'rl-muted'},'Insufficient visible text to extract content term density.')
+   ])
+  ]));
+
+  body.appendChild(el('section',{className:'rl-chart-card rl-chart-card-full'},[
+   el('div',{className:'rl-chart-head'},[
+    el('h2',{className:'rl-chart-title'},'Page Audit History Monitor'),
+    el('span',{className:'rl-meta-inline'},`${urlHistory.length} snapshots`)
+   ]),
+   urlHistory.length>=2
+    ?el('div',{className:'rl-chart-wrap-tall'},el('canvas',{id:'rl-chart-history'}))
+    :el('div',{className:'rl-muted'},t.historyNeedTwo)
+  ]));
+
+  if(resSum.heaviest.length>0){
+   const tbody=el('tbody');
+   for(const r of resSum.heaviest){
+    tbody.appendChild(el('tr',null,[
+     el('td',null,pill(r.category,'info')),
+     el('td',null,pill(r.isThirdParty?'3P':'1P',r.isThirdParty?'warn':'ok')),
+     el('td',null,`${r.transferKb} KB`),
+     el('td',null,`${r.durationMs} ms`),
+     el('td',null,makeExtLink(r.name,r.name.replace(/^https?:\/\//,'').slice(0,55)))
+    ]));
+   }
+   body.appendChild(el('section',{className:'rl-card'},[
+    el('div',{className:'rl-card-head'},[el('h2',{className:'rl-card-title'},`Heaviest Resources (${resSum.heaviest.length})`)]),
+    el('div',{className:'rl-table-wrap'},el('table',{className:'rl-table'},[
+     el('thead',null,el('tr',null,[el('th',null,'Type'),el('th',null,'Party'),el('th',null,'Size'),el('th',null,'Time'),el('th',null,'URL')])),
+     tbody
+    ]))
+   ]));
+  }
+ }
+
  function renderHeadings(body){
   const hd=model.headings;
   const strip=el('div',{className:'rl-heading-strip'});
@@ -511,6 +703,16 @@ export function initInspectorUi({mode='popup'}={}){
    strip,
    el('button',{type:'button',className:'rl-btn rl-btn-sm rl-btn-primary',id:'hd-copy-outline',disabled:hd.items.length===0},'Copy Outline (MD)')
   ]));
+
+  if(hd.total>0){
+   body.appendChild(el('section',{className:'rl-chart-card rl-chart-card-full'},[
+    el('div',{className:'rl-chart-head'},[
+     el('h2',{className:'rl-chart-title'},'H1–H6 Distribution'),
+     hd.jumpCount>0?pill(`${hd.jumpCount} jumps`,'warn'):pill('Sequential','ok')
+    ]),
+    el('div',{className:'rl-chart-wrap-sm'},el('canvas',{id:'rl-chart-headings'}))
+   ]));
+  }
 
   const list=el('div',{className:'rl-heading-list'});
   if(hd.items.length===0){
@@ -574,6 +776,16 @@ export function initInspectorUi({mode='popup'}={}){
   hlRow.appendChild(el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'lk-copy-csv',disabled:lk.items.length===0},'Copy CSV'));
 
   body.appendChild(el('div',{className:'rl-toolbar'},[filterRow,hlRow]));
+
+  if(lk.total>0){
+   body.appendChild(el('section',{className:'rl-chart-card rl-chart-card-full'},[
+    el('div',{className:'rl-chart-head'},[
+     el('h2',{className:'rl-chart-title'},'Links Breakdown (click bar to filter)'),
+     el('span',{className:'rl-meta-inline'},`${lk.unique} unique targets`)
+    ]),
+    el('div',{className:'rl-chart-wrap-sm'},el('canvas',{id:'rl-chart-links'}))
+   ]));
+  }
 
   const filtered=lk.items.filter(item=>{
    if(linkFilter==='internal')return item.isInternal;
@@ -912,6 +1124,25 @@ export function initInspectorUi({mode='popup'}={}){
    return;
   }
 
+  if(savedUrls.length>=2){
+   const metricBtns=[
+    ['scores',t.compareMetricScores],
+    ['words',t.compareMetricWords],
+    ['lcp',t.compareMetricLcp]
+   ].map(([id,label])=>el('button',{
+    type:'button',
+    className:`rl-btn rl-btn-sm${savedCompareMetric===id?' active':''}`,
+    'data-compare-metric':id
+   },label));
+   body.appendChild(el('section',{className:'rl-chart-card rl-chart-card-full'},[
+    el('div',{className:'rl-chart-head'},[
+     el('h2',{className:'rl-chart-title'},t.compareTitle),
+     el('div',{className:'rl-seg'},metricBtns)
+    ]),
+    el('div',{className:'rl-chart-wrap'},el('canvas',{id:'rl-chart-saved'}))
+   ]));
+  }
+
   const tbody=el('tbody');
   for(const item of savedUrls){
    const idxTone=item.indexability==='indexable'?'ok':'err';
@@ -1070,6 +1301,12 @@ export function initInspectorUi({mode='popup'}={}){
    setStatus(t.savedCleared);
    render();
   });
+  for(const btn of document.querySelectorAll('[data-compare-metric]')){
+   btn.addEventListener('click',()=>{
+    savedCompareMetric=btn.getAttribute('data-compare-metric')||'scores';
+    render();
+   });
+  }
   for(const btn of document.querySelectorAll('[data-remove-url]')){
    btn.addEventListener('click',async()=>{
     const targetUrl=btn.getAttribute('data-remove-url');
@@ -1171,6 +1408,18 @@ export function initInspectorUi({mode='popup'}={}){
  }
 
  function bindTabActionHandlers(){
+  document.getElementById('an-download-html')?.addEventListener('click',downloadHtmlReport);
+  document.getElementById('an-clear-history')?.addEventListener('click',async()=>{
+   const urlKey=model?.overview?.url||activeSnapshot?.url||'';
+   if(urlKey&&auditHistory&&Object.prototype.hasOwnProperty.call(auditHistory,urlKey)){
+    const next={...auditHistory};
+    delete next[urlKey];
+    auditHistory=next;
+    await persistAuditHistory();
+    setStatus(extCopy[locale].historyCleared);
+    render();
+   }
+  });
   document.getElementById('ov-hl-lcp')?.addEventListener('click',()=>{
    const sel=model?.overview?.cwv?.lcpSelector;
    if(sel)applyHighlight('lcp',sel);
@@ -1228,9 +1477,309 @@ export function initInspectorUi({mode='popup'}={}){
   });
  }
 
+ function mountAnalyticsCharts(){
+  const an=model?.analytics;
+  if(!an)return;
+  const sc=an.scores;
+  const gridColor='#ebedf0';
+  const tickColor='#6b7280';
+
+  const radarEl=document.getElementById('rl-chart-radar');
+  if(radarEl){
+   createChart(radarEl,{
+    type:'radar',
+    data:{
+     labels:['Meta','Structure','Speed','Links','Schema','AI/GEO'],
+     datasets:[{
+      label:'Score',
+      data:[sc.metadata,sc.structure,sc.performance,sc.linksMedia,sc.schemaSocial,sc.aiGeo],
+      backgroundColor:'rgba(1, 76, 217, 0.14)',
+      borderColor:'#014cd9',
+      borderWidth:2,
+      pointBackgroundColor:'#014cd9',
+      pointRadius:3
+     }]
+    },
+    options:{
+     layout:{padding:2},
+     plugins:{legend:{display:false}},
+     scales:{
+      r:{
+       min:0,
+       max:100,
+       ticks:{stepSize:25,display:false},
+       grid:{color:gridColor},
+       angleLines:{color:gridColor},
+       pointLabels:{color:'#374151',font:{size:10}}
+      }
+     }
+    }
+   });
+  }
+
+  const resEl=document.getElementById('rl-chart-resources');
+  if(resEl){
+   const cats=an.resourceSummary.categories.filter(c=>c.transferKb>0).sort((a,b)=>b.transferKb-a.transferKb);
+   const palette=['#014cd9','#157347','#b45309','#4b5563','#b91c1c','#6b7280','#9ca3af'];
+   createChart(resEl,{
+    type:'doughnut',
+    data:{
+     labels:cats.map(c=>`${c.label} (${c.count})`),
+     datasets:[{
+      data:cats.map(c=>c.transferKb),
+      backgroundColor:cats.map((_,i)=>palette[i%palette.length]),
+      borderColor:'#ffffff',
+      borderWidth:1.5
+     }]
+    },
+    options:{
+     cutout:'58%',
+     plugins:{
+      legend:{position:'right',labels:{boxWidth:10,font:{size:10.5},color:'#374151'}}
+     }
+    }
+   });
+  }
+
+  const timingEl=document.getElementById('rl-chart-timing');
+  if(timingEl&&an.cwvTimeline.length>0){
+   const toneColor=tone=>tone==='ok'?'#157347':(tone==='warn'?'#b45309':'#b91c1c');
+   createChart(timingEl,{
+    type:'bar',
+    data:{
+     labels:an.cwvTimeline.map(p=>p.label),
+     datasets:[{
+      label:'ms',
+      data:an.cwvTimeline.map(p=>p.ms),
+      backgroundColor:an.cwvTimeline.map(p=>toneColor(p.tone)),
+      borderRadius:3,
+      barThickness:16
+     }]
+    },
+    options:{
+     indexAxis:'y',
+     plugins:{legend:{display:false}},
+     scales:{
+      x:{beginAtZero:true,grid:{color:gridColor},ticks:{color:tickColor,font:{size:10.5}}},
+      y:{grid:{display:false},ticks:{color:'#374151',font:{size:10.5}}}
+     }
+    }
+   });
+  }
+
+  const termsEl=document.getElementById('rl-chart-terms');
+  if(termsEl&&an.topTerms.length>0){
+   const slice=an.topTerms.slice(0,8);
+   createChart(termsEl,{
+    type:'bar',
+    data:{
+     labels:slice.map(item=>item.term),
+     datasets:[{
+      label:'Count',
+      data:slice.map(item=>item.count),
+      backgroundColor:'#014cd9',
+      borderRadius:3,
+      barThickness:14
+     }]
+    },
+    options:{
+     indexAxis:'y',
+     plugins:{
+      legend:{display:false},
+      tooltip:{
+       callbacks:{
+        label:ctx=>{
+         const termObj=slice[ctx.dataIndex];
+         return termObj&&termObj.densityPct>0
+          ?`${termObj.count} (${termObj.densityPct}%)`
+          :`${ctx.parsed.x}`;
+        }
+       }
+      }
+     },
+     scales:{
+      x:{beginAtZero:true,grid:{color:gridColor},ticks:{precision:0,color:tickColor,font:{size:10.5}}},
+      y:{grid:{display:false},ticks:{color:'#374151',font:{size:10.5}}}
+     }
+    }
+   });
+  }
+
+  const histEl=document.getElementById('rl-chart-history');
+  const urlKey=model.overview?.url||activeSnapshot?.url||'';
+  const urlHistory=Array.isArray(auditHistory?.[urlKey])?auditHistory[urlKey]:[];
+  if(histEl&&urlHistory.length>=2){
+   const labels=urlHistory.map(p=>{
+    const d=new Date(p.ts);
+    return Number.isNaN(d.getTime())?String(p.ts).slice(0,16):`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+   });
+   createChart(histEl,{
+    type:'line',
+    data:{
+     labels,
+     datasets:[
+      {
+       label:'Overall Score',
+       data:urlHistory.map(p=>p.overallScore),
+       borderColor:'#014cd9',
+       backgroundColor:'rgba(1, 76, 217, 0.08)',
+       tension:0.25,
+       borderWidth:2,
+       pointRadius:3,
+       fill:true
+      },
+      {
+       label:'AI / GEO',
+       data:urlHistory.map(p=>p.geoScore),
+       borderColor:'#157347',
+       backgroundColor:'transparent',
+       tension:0.25,
+       borderWidth:2,
+       pointRadius:3
+      }
+     ]
+    },
+    options:{
+     plugins:{legend:{position:'top',labels:{boxWidth:10,font:{size:11},color:'#374151'}}},
+     scales:{
+      x:{grid:{display:false},ticks:{color:tickColor,font:{size:10.5}}},
+      y:{min:0,max:100,grid:{color:gridColor},ticks:{stepSize:25,color:tickColor,font:{size:10.5}}}
+     }
+    }
+   });
+  }
+ }
+
+ function mountHeadingsChart(){
+  const hdEl=document.getElementById('rl-chart-headings');
+  if(!hdEl||!model?.headings)return;
+  const lvls=['h1','h2','h3','h4','h5','h6'];
+  createChart(hdEl,{
+   type:'bar',
+   data:{
+    labels:lvls.map(l=>l.toUpperCase()),
+    datasets:[{
+     label:'Count',
+     data:lvls.map(l=>model.headings.counts[l]||0),
+     backgroundColor:lvls.map(l=>l==='h1'?(model.headings.counts.h1===1?'#157347':'#b91c1c'):'#014cd9'),
+     borderRadius:3,
+     barThickness:22
+    }]
+   },
+   options:{
+    plugins:{legend:{display:false}},
+    scales:{
+     x:{grid:{display:false},ticks:{color:'#374151',font:{size:10.5}}},
+     y:{beginAtZero:true,grid:{color:'#ebedf0'},ticks:{precision:0,color:'#6b7280',font:{size:10.5}}}
+    }
+   }
+  });
+ }
+
+ function mountLinksChart(){
+  const lkEl=document.getElementById('rl-chart-links');
+  if(!lkEl||!model?.links)return;
+  const lk=model.links;
+  const items=[
+   {filter:'internal',label:'Internal',value:lk.internal,color:'#014cd9'},
+   {filter:'external',label:'External',value:lk.external,color:'#4b5563'},
+   {filter:'nofollow',label:'Nofollow',value:lk.nofollow,color:'#b45309'},
+   {filter:'empty',label:'Empty Anchor',value:lk.emptyAnchor,color:'#6b7280'}
+  ];
+  if(lk.checkedCount>0){
+   items.push({filter:'broken',label:'Broken',value:lk.brokenCount,color:'#b91c1c'});
+  }
+  createChart(lkEl,{
+   type:'bar',
+   data:{
+    labels:items.map(i=>i.label),
+    datasets:[{
+     label:'Links',
+     data:items.map(i=>i.value),
+     backgroundColor:items.map(i=>i.color),
+     borderRadius:3,
+     barThickness:14
+    }]
+   },
+   options:{
+    indexAxis:'y',
+    onClick:(_evt,elements)=>{
+     if(!Array.isArray(elements)||elements.length===0)return;
+     const idx=elements[0].index;
+     const target=items[idx];
+     if(target){
+      linkFilter=target.filter;
+      render();
+     }
+    },
+    plugins:{legend:{display:false}},
+    scales:{
+     x:{beginAtZero:true,grid:{color:'#ebedf0'},ticks:{precision:0,color:'#6b7280',font:{size:10.5}}},
+     y:{grid:{display:false},ticks:{color:'#374151',font:{size:10.5}}}
+    }
+   }
+  });
+ }
+
+ function mountSavedComparisonChart(){
+  const svEl=document.getElementById('rl-chart-saved');
+  if(!svEl||savedUrls.length<2)return;
+  const rows=savedUrls.slice(0,8);
+  const labels=rows.map(item=>{
+   try{
+    const u=new URL(item.url);
+    const shortPath=u.pathname&&u.pathname!=='/'?u.pathname:'';
+    return `${u.hostname.replace(/^www\./,'')}${shortPath}`.slice(0,22);
+   }catch{
+    return String(item.host||item.url||'').slice(0,22);
+   }
+  });
+  let datasets=[];
+  let yOpts={beginAtZero:true,grid:{color:'#ebedf0'},ticks:{color:'#6b7280',font:{size:10.5}}};
+  if(savedCompareMetric==='words'){
+   datasets=[{label:'Words',data:rows.map(r=>Number(r.wordCount||0)),backgroundColor:'#014cd9',borderRadius:3}];
+  }else if(savedCompareMetric==='lcp'){
+   datasets=[{
+    label:'LCP (ms)',
+    data:rows.map(r=>r.lcpMs!==null&&r.lcpMs!==undefined?Number(r.lcpMs):0),
+    backgroundColor:rows.map(r=>{
+     const ms=Number(r.lcpMs);
+     if(!Number.isFinite(ms)||r.lcpMs===null||r.lcpMs===undefined)return '#9ca3af';
+     return ms<=2500?'#157347':(ms<=4000?'#b45309':'#b91c1c');
+    }),
+    borderRadius:3
+   }];
+  }else{
+   datasets=[
+    {label:'Overall Score',data:rows.map(r=>Number(r.overallScore||0)),backgroundColor:'#014cd9',borderRadius:3},
+    {label:'AI / GEO',data:rows.map(r=>Number(r.geoScore||0)),backgroundColor:'#157347',borderRadius:3}
+   ];
+   yOpts={min:0,max:100,grid:{color:'#ebedf0'},ticks:{stepSize:25,color:'#6b7280',font:{size:10.5}}};
+  }
+  createChart(svEl,{
+   type:'bar',
+   data:{labels,datasets},
+   options:{
+    plugins:{legend:{position:'top',labels:{boxWidth:10,font:{size:10.5},color:'#374151'}}},
+    scales:{
+     x:{grid:{display:false},ticks:{color:'#374151',font:{size:10.5}}},
+     y:yOpts
+    }
+   }
+  });
+ }
+
+ function mountActiveCharts(){
+  if(activeTab==='analytics')mountAnalyticsCharts();
+  else if(activeTab==='headings')mountHeadingsChart();
+  else if(activeTab==='links')mountLinksChart();
+  else if(activeTab==='saved')mountSavedComparisonChart();
+ }
+
  function render(){
   const t=extCopy[locale];
   document.documentElement.lang=locale;
+  destroyCharts();
   root.replaceChildren();
 
   let hostLabel=t.badge;
@@ -1289,6 +1838,7 @@ export function initInspectorUi({mode='popup'}={}){
   else if(activeTab==='searchTools')renderSearchTools(body);
   else if(!model)body.appendChild(el('div',{className:'rl-empty'},t.sidePanelEmpty));
   else if(activeTab==='overview')renderOverview(body);
+  else if(activeTab==='analytics')renderAnalytics(body);
   else if(activeTab==='headings')renderHeadings(body);
   else if(activeTab==='links')renderLinks(body);
   else if(activeTab==='images')renderImages(body);
@@ -1299,6 +1849,7 @@ export function initInspectorUi({mode='popup'}={}){
 
   const mainPane=el('main',{className:'rl-main'},[pageHead,body]);
   root.append(sidebar,mainPane);
+  mountActiveCharts();
 
   document.getElementById('btn-refresh')?.addEventListener('click',captureActiveTab);
   document.getElementById('btn-save-url')?.addEventListener('click',saveCurrentUrl);
