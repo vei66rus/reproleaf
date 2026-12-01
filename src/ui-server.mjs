@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {readFile} from 'node:fs/promises';
 import {z} from 'zod';
 import {
  createWatchMonitor,
@@ -31,6 +32,12 @@ import {assertSafePublicUrl} from './network-guard.mjs';
 import {buildAllPatchesFromCrawl} from './patch-generators.mjs';
 import {auditFieldCwv} from './psi-connector.mjs';
 import {runSiteAudit} from './site-audit.mjs';
+import {
+ buildStudioApiCatalog,
+ runBulkRedirectAuditStudio,
+ runKeywordResearchStudio,
+ runLiveCompetitorGapStudio
+} from './studio-workflows.mjs';
 import {renderUiHtml,uiClientScript} from './ui-client.mjs';
 import {version} from './version.mjs';
 import {diffWatchRuns,sendWatchAlert,validateAlertDestination} from './watch-monitor.mjs';
@@ -318,6 +325,17 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
    if(method==='GET'&&pathname==='/app.js'){
     res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});
     res.end(uiClientScript);
+    return;
+   }
+
+   if(method==='GET'&&pathname==='/vendor/chart.umd.js'){
+    const chartPath=new URL('./vendor/chart.umd.js',import.meta.url);
+    const chartBytes=await readFile(chartPath);
+    res.writeHead(200,{
+     'Content-Type':'application/javascript; charset=utf-8',
+     'Cache-Control':'public, max-age=86400'
+    });
+    res.end(chartBytes);
     return;
    }
 
@@ -729,6 +747,59 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
     }
     const updated=updateWatchMonitor(db,id,{...parsed,...(checkedDest?{alertTarget:checkedDest.target}:{})});
     sendJson(res,200,{monitor:sanitizeWatchMonitor(updated)});
+    return;
+   }
+
+   if(method==='GET'&&pathname==='/api/studio/catalog'){
+    sendJson(res,200,buildStudioApiCatalog(`http://127.0.0.1:${boundPort}`));
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/studio/keywords'){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Live keyword lookup disabled. Start UI with --allow-network.'});
+     return;
+    }
+    const rawBody=await readJsonBody(req);
+    const out=await runKeywordResearchStudio(rawBody,{
+     db,
+     ...(fetchImpl?{fetchImpl}:{}),
+     ...(waitImpl?{waitImpl}:{})
+    });
+    sendJson(res,200,out);
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/studio/competitor-gap'){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Live competitor fetch disabled. Start UI with --allow-network.'});
+     return;
+    }
+    const rawBody=await readJsonBody(req);
+    try{
+     const out=await runLiveCompetitorGapStudio(rawBody,{
+      ...(fetchImpl?{fetchImpl}:{}),
+      ...(lookupAll?{lookupAll}:{})
+     });
+     sendJson(res,200,out);
+    }catch(err){
+     if(err instanceof z.ZodError)throw err;
+     sendJson(res,400,{error:String(err?.message||'Competitor gap check failed.')});
+    }
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/studio/redirects'){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Live redirect tracing disabled. Start UI with --allow-network.'});
+     return;
+    }
+    const rawBody=await readJsonBody(req);
+    const out=await runBulkRedirectAuditStudio(rawBody,{
+     ...(fetchImpl?{fetchImpl}:{}),
+     ...(lookupAll?{lookupAll}:{})
+    });
+    sendJson(res,200,out);
     return;
    }
 

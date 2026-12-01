@@ -423,6 +423,21 @@ export function getSnapshotOverview(db,snapshotId){
   )
  `).get(numericId);
 
+ const distRow=db.prepare(`
+  SELECT
+   SUM(CASE WHEN depth = 0 THEN 1 ELSE 0 END) AS d0,
+   SUM(CASE WHEN depth = 1 THEN 1 ELSE 0 END) AS d1,
+   SUM(CASE WHEN depth = 2 THEN 1 ELSE 0 END) AS d2,
+   SUM(CASE WHEN depth = 3 THEN 1 ELSE 0 END) AS d3,
+   SUM(CASE WHEN depth >= 4 THEN 1 ELSE 0 END) AS d4,
+   SUM(CASE WHEN ttfb_ms >= 0 AND ttfb_ms < 200 THEN 1 ELSE 0 END) AS t0,
+   SUM(CASE WHEN ttfb_ms >= 200 AND ttfb_ms < 500 THEN 1 ELSE 0 END) AS t1,
+   SUM(CASE WHEN ttfb_ms >= 500 AND ttfb_ms < 1000 THEN 1 ELSE 0 END) AS t2,
+   SUM(CASE WHEN ttfb_ms >= 1000 THEN 1 ELSE 0 END) AS t3
+  FROM url_nodes
+  WHERE snapshot_id = ?
+ `).get(numericId);
+
  const findingRows=db.prepare('SELECT severity, status, COUNT(*) AS cnt FROM findings WHERE snapshot_id = ? GROUP BY severity, status').all(numericId);
  const allFindingsForHints=db.prepare('SELECT code, severity, url, message FROM findings WHERE snapshot_id = ? LIMIT 10000').all(numericId);
  const bySeverity={error:0,warning:0,info:0};
@@ -461,7 +476,22 @@ export function getSnapshotOverview(db,snapshotId){
    nonIndexableCount:Number(sliceRow?.nonIndexableCount??0)
   },
   findingsSummary:{bySeverity,byStatus},
-  hints:groupFindingsIntoHints(allFindingsForHints,sliceRow?.totalPages??0)
+  hints:groupFindingsIntoHints(allFindingsForHints,sliceRow?.totalPages??0),
+  distributions:{
+   depth:[
+    {label:'Depth 0',depth:0,count:Number(distRow?.d0??0)},
+    {label:'Depth 1',depth:1,count:Number(distRow?.d1??0)},
+    {label:'Depth 2',depth:2,count:Number(distRow?.d2??0)},
+    {label:'Depth 3',depth:3,count:Number(distRow?.d3??0)},
+    {label:'Depth 4+',depth:4,count:Number(distRow?.d4??0)}
+   ],
+   ttfb:[
+    {label:'<200ms',count:Number(distRow?.t0??0)},
+    {label:'200-500ms',count:Number(distRow?.t1??0)},
+    {label:'500-1000ms',count:Number(distRow?.t2??0)},
+    {label:'1000ms+',count:Number(distRow?.t3??0)}
+   ]
+  }
  };
 }
 

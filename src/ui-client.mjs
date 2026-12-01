@@ -108,8 +108,15 @@ tr.selectable.selected{background:var(--info-bg)}
 textarea.mono-input{width:100%;min-height:120px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;border:1px solid var(--border-strong);border-radius:3px;padding:8px;resize:vertical;margin:8px 0}
 button.link-btn{border:0;background:transparent;padding:0;color:var(--accent);text-decoration:none;text-align:left;font-weight:500}
 button.link-btn:hover:not(:disabled){background:transparent;color:var(--accent-hover);text-decoration:underline}
+.chip-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chip-btn{padding:3px 8px;font-size:11.5px;background:var(--surface);border:1px solid var(--border);border-radius:3px}
+.chip-btn.active{background:var(--info-bg);border-color:var(--accent);color:var(--accent);font-weight:600}
+.charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.chart-card{background:var(--bg);border:1px solid var(--border);border-radius:3px;padding:12px 14px;min-width:0}
+.chart-card h3{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--ink)}
+.chart-box{position:relative;height:210px;width:100%}
 .hidden{display:none}
-@media (max-width:1100px){.shell{grid-template-columns:200px minmax(0,1fr)}.inspector{grid-column:1 / -1;border-left:0;border-top:1px solid var(--border)}.exec-strip,.split-tools{grid-template-columns:1fr}}
+@media (max-width:1100px){.shell{grid-template-columns:200px minmax(0,1fr)}.inspector{grid-column:1 / -1;border-left:0;border-top:1px solid var(--border)}.exec-strip,.split-tools,.charts-grid{grid-template-columns:1fr}}
 @media (max-width:740px){.shell{grid-template-columns:1fr}.sidebar{border-right:0;border-bottom:1px solid var(--border)}}
 </style>
 </head>
@@ -159,6 +166,7 @@ button.link-btn:hover:not(:disabled){background:transparent;color:var(--accent-h
   <h2>URL Slices</h2>
   <div id="slice-nav"></div>
   <h2>Workspace</h2>
+  <button type="button" class="nav-item" data-view-jump="dashboard"><span>Analytics Charts</span></button>
   <button type="button" class="nav-item" data-view-jump="graph"><span>Site Graph</span></button>
   <button type="button" class="nav-item" data-view-jump="findings"><span>Findings Triage</span><span id="nav-findings-count" class="nav-count">0</span></button>
   <button type="button" class="nav-item" data-view-jump="geo"><span>AI &amp; GEO</span></button>
@@ -167,6 +175,11 @@ button.link-btn:hover:not(:disabled){background:transparent;color:var(--accent-h
   <button type="button" class="nav-item" data-view-jump="watch"><span>Watch (24/7)</span></button>
   <button type="button" class="nav-item" data-view-jump="diff"><span>Before / After Diff</span></button>
   <button type="button" class="nav-item" data-view-jump="patches"><span>Patches (Copy Fix)</span></button>
+  <h2>Growth Studio</h2>
+  <button type="button" class="nav-item" data-view-jump="keywords"><span>Keywords</span></button>
+  <button type="button" class="nav-item" data-view-jump="brief"><span>Competitor Brief</span></button>
+  <button type="button" class="nav-item" data-view-jump="redirects"><span>Bulk Redirects</span></button>
+  <button type="button" class="nav-item" data-view-jump="api"><span>Local API</span></button>
  </aside>
  <main class="main">
   <div id="exec-strip" class="exec-strip hidden"></div>
@@ -174,6 +187,7 @@ button.link-btn:hover:not(:disabled){background:transparent;color:var(--accent-h
   <div class="tabs">
    <div class="tab-group">
     <button type="button" class="tab-btn" data-tab="pages" aria-selected="true">URL Table</button>
+    <button type="button" class="tab-btn" data-tab="dashboard" aria-selected="false">Analytics</button>
     <button type="button" class="tab-btn" data-tab="graph" aria-selected="false">Site Graph</button>
     <button type="button" class="tab-btn" data-tab="findings" aria-selected="false">Findings Triage</button>
     <button type="button" class="tab-btn" data-tab="geo" aria-selected="false">AI &amp; GEO</button>
@@ -182,8 +196,13 @@ button.link-btn:hover:not(:disabled){background:transparent;color:var(--accent-h
     <button type="button" class="tab-btn" data-tab="watch" aria-selected="false">Watch (24/7)</button>
     <button type="button" class="tab-btn" data-tab="diff" aria-selected="false">Before -&gt; After Diff</button>
     <button type="button" class="tab-btn" data-tab="patches" aria-selected="false">Patches (Copy Fix)</button>
+    <button type="button" class="tab-btn" data-tab="keywords" aria-selected="false">Keywords</button>
+    <button type="button" class="tab-btn" data-tab="brief" aria-selected="false">Competitor Brief</button>
+    <button type="button" class="tab-btn" data-tab="redirects" aria-selected="false">Bulk Redirects</button>
+    <button type="button" class="tab-btn" data-tab="api" aria-selected="false">Local API</button>
    </div>
   </div>
+  <section id="dashboard-section" class="hidden"></section>
   <section id="pages-section">
    <div class="toolbar">
     <input type="search" id="page-search" placeholder="Filter URL, title, or H1...">
@@ -372,12 +391,116 @@ button.link-btn:hover:not(:disabled){background:transparent;color:var(--accent-h
    <div id="watch-monitors-box" class="panel-box"></div>
    <div id="watch-runs-panel" class="panel-box"></div>
   </section>
+  <section id="keywords-section" class="hidden">
+   <div class="panel-box">
+    <h3>Keyword &amp; Intent Miner (Google / Yandex Live Autocomplete)</h3>
+    <p class="muted" style="margin:0 0 10px;font-size:12px">Expand a seed keyword into questions and A-Z long-tail queries, classify search intent, group topic clusters, and cache results in local SQLite.</p>
+    <form id="kw-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+     <input type="text" id="kw-seed" placeholder="technical seo audit" maxlength="160" required style="min-width:220px;flex:1">
+     <select id="kw-provider">
+      <option value="google" selected>Google Suggest</option>
+      <option value="yandex">Yandex Suggest</option>
+     </select>
+     <select id="kw-locale">
+      <option value="en" selected>English (en)</option>
+      <option value="ru">Russian (ru)</option>
+     </select>
+     <select id="kw-mode">
+      <option value="both" selected>Questions + A-Z</option>
+      <option value="questions">Questions only</option>
+      <option value="alphabet">A-Z only</option>
+     </select>
+     <label class="muted" style="font-size:12px">Requests <input type="number" id="kw-max-req" value="20" min="1" max="50" style="width:72px"></label>
+     <button type="submit" id="kw-run-btn" class="primary">Find Keywords</button>
+    </form>
+    <div id="kw-msg" class="muted" style="margin-top:8px;font-size:12px">Start UI with --allow-network for live autocomplete mining.</div>
+   </div>
+   <div id="kw-kpis" class="kpis hidden"></div>
+   <div id="kw-charts" class="charts-grid hidden"></div>
+   <div id="kw-clusters" class="chip-bar"></div>
+   <div class="toolbar">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+     <select id="kw-intent-filter">
+      <option value="all">All Intents</option>
+      <option value="transactional">Transactional</option>
+      <option value="commercial">Commercial</option>
+      <option value="informational">Informational</option>
+      <option value="navigational">Navigational</option>
+     </select>
+     <input type="search" id="kw-filter" placeholder="Filter keyword or cluster...">
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+     <button type="button" id="kw-copy-csv" disabled>Copy CSV</button>
+     <button type="button" id="kw-send-brief">Send to Brief</button>
+    </div>
+   </div>
+   <div id="kw-results"></div>
+  </section>
+  <section id="brief-section" class="hidden">
+   <div class="panel-box">
+    <h3>Live Competitor SERP Gap &amp; Content Brief Generator</h3>
+    <p class="muted" style="margin:0 0 10px;font-size:12px">Fetch competing URLs live, benchmark word counts, H2 sections, JSON-LD types, tables/FAQ/pricing, extract missing terms, and generate a Markdown brief.</p>
+    <form id="br-form" style="display:flex;flex-direction:column;gap:8px">
+     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input type="text" id="br-query" placeholder="Primary query (e.g. technical seo audit)" maxlength="200" required style="min-width:220px;flex:1">
+      <input type="url" id="br-target-url" placeholder="Your target URL (optional, for gap comparison)" style="min-width:240px;flex:1">
+      <select id="br-locale">
+       <option value="en" selected>English</option>
+       <option value="ru">Russian</option>
+      </select>
+      <button type="submit" id="br-run-btn" class="primary">Analyze &amp; Build Brief</button>
+     </div>
+     <textarea id="br-competitors" class="mono-input" rows="4" style="min-height:86px" placeholder="Paste 1-10 competitor HTTP(S) URLs, one per line..."></textarea>
+    </form>
+    <div id="br-msg" class="muted" style="font-size:12px">Start UI with --allow-network to fetch competitor HTML live.</div>
+   </div>
+   <div id="br-kpis" class="kpis hidden"></div>
+   <div id="br-results"></div>
+  </section>
+  <section id="redirects-section" class="hidden">
+   <div class="panel-box">
+    <h3>Bulk Redirect Chain Tracer &amp; Auto-Fix Generator</h3>
+    <p class="muted" style="margin:0 0 10px;font-size:12px">Trace up to 50 URLs hop-by-hop (SSRF guarded), surface 302s, loops, chains, and broken targets, and emit ready-to-paste Nginx, Apache .htaccess, or Cloudflare _redirects rules.</p>
+    <form id="rd-form" style="display:flex;flex-direction:column;gap:8px">
+     <textarea id="rd-urls" class="mono-input" rows="4" style="min-height:88px" placeholder="Paste 1-50 URLs to trace, one per line..."></textarea>
+     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <label class="muted" style="font-size:12px">Rule format
+       <select id="rd-format">
+        <option value="nginx" selected>Nginx</option>
+        <option value="apache-root">Apache .htaccess</option>
+        <option value="cloudflare">Cloudflare _redirects</option>
+       </select>
+      </label>
+      <label class="muted" style="font-size:12px">Target status
+       <select id="rd-status">
+        <option value="301" selected>301 Permanent</option>
+        <option value="308">308 Preserve Method</option>
+       </select>
+      </label>
+      <button type="submit" id="rd-run-btn" class="primary">Trace &amp; Generate Fix</button>
+      <button type="button" id="rd-copy-csv" disabled>Copy CSV</button>
+      <button type="button" id="rd-copy-rules" disabled>Copy Fix Rules</button>
+     </div>
+    </form>
+    <div id="rd-msg" class="muted" style="margin-top:8px;font-size:12px">Start UI with --allow-network for live HTTP redirect tracing.</div>
+   </div>
+   <div id="rd-kpis" class="kpis hidden"></div>
+   <div id="rd-results"></div>
+  </section>
+  <section id="api-section" class="hidden">
+   <div class="panel-box">
+    <h3>Local Data-Engine API (DataForSEO-Style Endpoints, Zero Per-Request Fee)</h3>
+    <p class="muted" style="margin:0;font-size:12px">Call Reproleaf directly from Python, n8n, Make, or curl against 127.0.0.1 for programmatic keyword mining, live competitor gaps, redirect audits, and 25,000-URL crawls.</p>
+   </div>
+   <div id="api-catalog-box"></div>
+  </section>
  </main>
  <aside id="inspector-panel" class="inspector">
   <h3>Page Inspector</h3>
   <p class="muted">Select any row in the URL table to inspect PageRank, headers, incoming/outgoing anchors, and issues.</p>
  </aside>
 </div>
+<script src="/vendor/chart.umd.js" defer></script>
 <script src="/app.js" defer></script>
 </body>
 </html>`;
@@ -414,7 +537,15 @@ export const uiClientScript=`(function(){
   graphData:null,
   graphTransform:{zoom:1,panX:0,panY:0},
   graphHoverUrl:null,
-  graphDragging:false
+  graphDragging:false,
+  kwData:null,
+  kwIntent:'all',
+  kwCluster:'all',
+  kwFilter:'',
+  brData:null,
+  rdData:null,
+  apiCatalog:null,
+  charts:{}
  };
 
  function svgEl(tag,attrs){
@@ -653,6 +784,7 @@ export const uiClientScript=`(function(){
   document.querySelectorAll('.tab-btn').forEach(function(b){
    b.setAttribute('aria-selected',b.getAttribute('data-tab')===state.tab?'true':'false');
   });
+  document.getElementById('dashboard-section').className=state.tab==='dashboard'?'':'hidden';
   document.getElementById('pages-section').className=state.tab==='pages'?'':'hidden';
   document.getElementById('graph-section').className=state.tab==='graph'?'':'hidden';
   document.getElementById('findings-section').className=state.tab==='findings'?'':'hidden';
@@ -662,6 +794,10 @@ export const uiClientScript=`(function(){
   document.getElementById('watch-section').className=state.tab==='watch'?'':'hidden';
   document.getElementById('diff-section').className=state.tab==='diff'?'':'hidden';
   document.getElementById('patches-section').className=state.tab==='patches'?'':'hidden';
+  document.getElementById('keywords-section').className=state.tab==='keywords'?'':'hidden';
+  document.getElementById('brief-section').className=state.tab==='brief'?'':'hidden';
+  document.getElementById('redirects-section').className=state.tab==='redirects'?'':'hidden';
+  document.getElementById('api-section').className=state.tab==='api'?'':'hidden';
  }
 
  async function loadInspector(url){
@@ -1692,8 +1828,510 @@ export const uiClientScript=`(function(){
   await loadWatchRuns(state.selectedMonitorId);
  }
 
+ function destroyCharts(ids){
+  ids.forEach(function(canvasId){
+   if(state.charts[canvasId]){
+    try{state.charts[canvasId].destroy();}catch(_e){}
+    delete state.charts[canvasId];
+   }
+  });
+ }
+
+ function drawChart(canvasId,config){
+  if(typeof window.Chart!=='function')return null;
+  var canvas=document.getElementById(canvasId);
+  if(!canvas)return null;
+  destroyCharts([canvasId]);
+  var cfg=Object.assign({},config);
+  cfg.options=Object.assign({responsive:true,maintainAspectRatio:false,animation:false},config.options||{});
+  state.charts[canvasId]=new window.Chart(canvas,cfg);
+  return state.charts[canvasId];
+ }
+
+ function createChartCard(title,canvasId,heightPx){
+  var card=el('div',{className:'chart-card'});
+  card.appendChild(el('h3',null,title));
+  var box=el('div',{className:'chart-box',...(heightPx?{style:'height:'+String(heightPx)+'px'}:{})});
+  box.appendChild(el('canvas',{id:canvasId}));
+  card.appendChild(box);
+  return card;
+ }
+
+ function renderDashboardCharts(){
+  var sec=document.getElementById('dashboard-section');
+  if(!sec)return;
+  destroyCharts(['chart-trend','chart-status','chart-depth','chart-hints','chart-ttfb']);
+  clear(sec);
+  var ov=state.overview;
+  if(!ov){
+   sec.appendChild(el('div',{className:'panel-box'},'Run or select a snapshot to view interactive analytics charts.'));
+   return;
+  }
+
+  var topGrid=el('div',{className:'charts-grid'});
+  topGrid.appendChild(createChartCard('Health & AI/GEO Score Trend','chart-trend'));
+  topGrid.appendChild(createChartCard('HTTP Status & Indexability (Click Slice)','chart-status'));
+  topGrid.appendChild(createChartCard('Crawl Depth Distribution','chart-depth'));
+  topGrid.appendChild(createChartCard('Top SEO & AI/GEO Issues (Click Bar)','chart-hints'));
+  sec.appendChild(topGrid);
+
+  var ttfbGrid=el('div',{className:'charts-grid'});
+  ttfbGrid.appendChild(createChartCard('Server TTFB Latency Buckets','chart-ttfb',170));
+  var sCard=el('div',{className:'chart-card'});
+  sCard.appendChild(el('h3',null,'Crawl Telemetry Snapshot'));
+  var s=ov.slices||{};
+  var dist=ov.distributions||{};
+  sCard.appendChild(buildTable(['Metric','Count'],[
+   ['Total URLs',String(s.totalPages||0)],
+   ['Indexable 2xx',String(Math.max(0,(s.status2xx||0)-(s.canonicalisedCount||0)))],
+   ['3xx Redirects',String(s.status3xx||0)],
+   ['4xx + 5xx Errors',String((s.status4xx||0)+(s.status5xx||0))],
+   ['Orphan Pages',String(s.orphanCount||0)],
+   ['Duplicate Titles',String(s.dupTitleCount||0)]
+  ]));
+  ttfbGrid.appendChild(sCard);
+  sec.appendChild(ttfbGrid);
+
+  var proj=state.projects.find(function(p){return p.origin===ov.origin;});
+  var trend=(proj&&Array.isArray(proj.trend)&&proj.trend.length>0)?proj.trend:[{
+   id:ov.id,
+   overallScore:ov.scores?.overall??0,
+   technicalScore:ov.scores?.technical??0,
+   geoScore:ov.scores?.geo??null
+  }];
+
+  drawChart('chart-trend',{
+   type:'line',
+   data:{
+    labels:trend.map(function(pt){return '#'+String(pt.id);}),
+    datasets:[
+     {label:'Overall Score',data:trend.map(function(pt){return pt.overallScore??0;}),borderColor:'#014cd9',backgroundColor:'rgba(1,76,217,0.08)',fill:true,tension:0.25,pointRadius:4},
+     {label:'Technical Score',data:trend.map(function(pt){return pt.technicalScore??0;}),borderColor:'#157347',backgroundColor:'transparent',tension:0.25,pointRadius:3},
+     {label:'AI & GEO Score',data:trend.map(function(pt){return pt.geoScore??null;}),borderColor:'#b45309',backgroundColor:'transparent',borderDash:[4,4],tension:0.25,pointRadius:3}
+    ]
+   },
+   options:{
+    plugins:{legend:{position:'bottom',labels:{boxWidth:12,font:{size:11}}}},
+    scales:{y:{min:0,max:100,grid:{color:'#ebedf0'},ticks:{color:'#6b7280',font:{size:11}}},x:{grid:{display:false},ticks:{color:'#6b7280',font:{size:11}}}}
+   }
+  });
+
+  var idx2xx=Math.max(0,(s.status2xx||0)-(s.canonicalisedCount||0));
+  var nonIdx2xx=Math.min(s.status2xx||0,s.canonicalisedCount||0);
+  var statusBuckets=['2xx','non_indexable','3xx','4xx','5xx'];
+  drawChart('chart-status',{
+   type:'doughnut',
+   data:{
+    labels:['2xx Indexable','2xx Canonicalised','3xx Redirects','4xx Client Err','5xx Server Err'],
+    datasets:[{
+     data:[idx2xx,nonIdx2xx,s.status3xx||0,s.status4xx||0,s.status5xx||0],
+     backgroundColor:['#157347','#94a3b8','#b45309','#b91c1c','#7f1d1d'],
+     borderColor:'#ffffff',
+     borderWidth:2
+    }]
+   },
+   options:{
+    cutout:'60%',
+    plugins:{legend:{position:'right',labels:{boxWidth:11,font:{size:11}}}},
+    onClick:function(_ev,els){
+     if(els&&els[0]){
+      state.tab='pages';
+      state.bucket=statusBuckets[els[0].index]||'all';
+      state.offset=0;
+      updateTabUi();
+      renderSlices();
+      loadPages();
+     }
+    }
+   }
+  });
+
+  var depthItems=Array.isArray(dist.depth)?dist.depth:[];
+  drawChart('chart-depth',{
+   type:'bar',
+   data:{
+    labels:depthItems.map(function(d){return d.label;}),
+    datasets:[{label:'URLs',data:depthItems.map(function(d){return d.count;}),backgroundColor:'#014cd9',borderRadius:2}]
+   },
+   options:{
+    plugins:{legend:{display:false}},
+    scales:{y:{beginAtZero:true,grid:{color:'#ebedf0'},ticks:{precision:0,color:'#6b7280',font:{size:11}}},x:{grid:{display:false},ticks:{color:'#6b7280',font:{size:11}}}}
+   }
+  });
+
+  var topHints=(ov.hints||[]).slice(0,7);
+  drawChart('chart-hints',{
+   type:'bar',
+   data:{
+    labels:topHints.map(function(h){return h.code;}),
+    datasets:[{
+     label:'Affected URLs',
+     data:topHints.map(function(h){return h.affectedCount??h.findingCount??0;}),
+     backgroundColor:topHints.map(function(h){return h.severity==='error'?'#b91c1c':(h.severity==='warning'?'#b45309':'#014cd9');}),
+     borderRadius:2
+    }]
+   },
+   options:{
+    indexAxis:'y',
+    plugins:{legend:{display:false}},
+    scales:{x:{beginAtZero:true,grid:{color:'#ebedf0'},ticks:{precision:0,color:'#6b7280',font:{size:11}}},y:{grid:{display:false},ticks:{color:'#111111',font:{size:11}}}},
+    onClick:function(_ev,els){
+     if(els&&els[0]&&topHints[els[0].index]){
+      state.tab='findings';
+      state.findingCode=topHints[els[0].index].code;
+      updateTabUi();
+      loadFindings();
+     }
+    }
+   }
+  });
+
+  var ttfbItems=Array.isArray(dist.ttfb)?dist.ttfb:[];
+  drawChart('chart-ttfb',{
+   type:'bar',
+   data:{
+    labels:ttfbItems.map(function(t){return t.label;}),
+    datasets:[{label:'URLs',data:ttfbItems.map(function(t){return t.count;}),backgroundColor:['#157347','#014cd9','#b45309','#b91c1c'],borderRadius:2}]
+   },
+   options:{
+    plugins:{legend:{display:false}},
+    scales:{y:{beginAtZero:true,grid:{color:'#ebedf0'},ticks:{precision:0,color:'#6b7280',font:{size:11}}},x:{grid:{display:false},ticks:{color:'#6b7280',font:{size:11}}}}
+   }
+  });
+ }
+
+ function renderKeywordsStudio(){
+  var kpis=document.getElementById('kw-kpis');
+  var chartsBox=document.getElementById('kw-charts');
+  var clusterBox=document.getElementById('kw-clusters');
+  var box=document.getElementById('kw-results');
+  destroyCharts(['kw-intent-chart','kw-cluster-chart']);
+  clear(kpis);
+  clear(chartsBox);
+  clear(clusterBox);
+  clear(box);
+  var d=state.kwData;
+  document.getElementById('kw-copy-csv').disabled=!(d&&d.csv);
+  if(!d||!d.keywords){
+   kpis.className='kpis hidden';
+   chartsBox.className='charts-grid hidden';
+   return;
+  }
+  kpis.className='kpis';
+  chartsBox.className='charts-grid';
+  var sm=d.summary||{};
+  [
+   ['Keywords Found',sm.total||0],
+   ['Questions',sm.questions||0],
+   ['Commercial + Trans.',(sm.commercial||0)+(sm.transactional||0)],
+   ['Long-Tail (4+ words)',sm.longTail||0],
+   ['Cache Hits',sm.cacheHits||0]
+  ].forEach(function(pair){
+   var c=el('div',{className:'kpi'});
+   c.appendChild(el('div',{className:'kpi-label'},pair[0]));
+   c.appendChild(el('div',{className:'kpi-val'},String(pair[1])));
+   kpis.appendChild(c);
+  });
+
+  chartsBox.appendChild(createChartCard('Search Intent Breakdown','kw-intent-chart',185));
+  chartsBox.appendChild(createChartCard('Top Topic Clusters','kw-cluster-chart',185));
+  drawChart('kw-intent-chart',{
+   type:'doughnut',
+   data:{
+    labels:['Transactional','Commercial','Informational','Navigational'],
+    datasets:[{
+     data:[sm.transactional||0,sm.commercial||0,sm.informational||0,sm.navigational||0],
+     backgroundColor:['#157347','#014cd9','#b45309','#94a3b8'],
+     borderColor:'#ffffff',
+     borderWidth:2
+    }]
+   },
+   options:{cutout:'58%',plugins:{legend:{position:'right',labels:{boxWidth:11,font:{size:11}}}}}
+  });
+  var topClusters=(d.clusters||[]).slice(0,8);
+  drawChart('kw-cluster-chart',{
+   type:'bar',
+   data:{
+    labels:topClusters.map(function(c){return c.term;}),
+    datasets:[{label:'Keywords',data:topClusters.map(function(c){return c.count;}),backgroundColor:'#014cd9',borderRadius:2}]
+   },
+   options:{
+    indexAxis:'y',
+    plugins:{legend:{display:false}},
+    scales:{x:{beginAtZero:true,grid:{color:'#ebedf0'},ticks:{precision:0,color:'#6b7280',font:{size:11}}},y:{grid:{display:false},ticks:{color:'#111111',font:{size:11}}}}
+   }
+  });
+
+  if(Array.isArray(d.clusters)&&d.clusters.length>0){
+   var allBtn=el('button',{type:'button',className:'chip-btn'+(state.kwCluster==='all'?' active':'')},'All clusters ('+(sm.total||0)+')');
+   allBtn.addEventListener('click',function(){state.kwCluster='all';renderKeywordsStudio();});
+   clusterBox.appendChild(allBtn);
+   d.clusters.forEach(function(cl){
+    var b=el('button',{type:'button',className:'chip-btn'+(state.kwCluster===cl.term?' active':'')},cl.term+' ('+cl.count+')');
+    b.addEventListener('click',function(){state.kwCluster=cl.term;renderKeywordsStudio();});
+    clusterBox.appendChild(b);
+   });
+  }
+
+  var q=String(state.kwFilter||'').toLowerCase().trim();
+  var filtered=d.keywords.filter(function(k){
+   if(state.kwIntent!=='all'&&k.intent!==state.kwIntent)return false;
+   if(state.kwCluster!=='all'&&k.cluster!==state.kwCluster)return false;
+   if(q&&k.keyword.toLowerCase().indexOf(q)<0&&k.cluster.toLowerCase().indexOf(q)<0)return false;
+   return true;
+  });
+
+  var intentCls={transactional:'b-ok',commercial:'b-info',informational:'b-warn',navigational:'b-info'};
+  var rows=filtered.slice(0,250).map(function(k){
+   var useBtn=el('button',{type:'button'},'Use in Brief');
+   useBtn.addEventListener('click',function(){
+    document.getElementById('br-query').value=k.keyword;
+    state.tab='brief';
+    updateTabUi();
+    loadActiveTab();
+   });
+   return [
+    k.keyword,
+    el('span',{className:'badge '+(intentCls[k.intent]||'b-info')},k.intent),
+    k.cluster,
+    String(k.wordCount),
+    k.isQuestion?'Question':'-',
+    k.modifier,
+    useBtn
+   ];
+  });
+  box.appendChild(buildTable(['Keyword','Intent','Cluster','Words','Type','Source','Action'],rows));
+ }
+
+ function renderBriefStudio(){
+  var kpis=document.getElementById('br-kpis');
+  var box=document.getElementById('br-results');
+  destroyCharts(['br-words-chart']);
+  clear(kpis);
+  clear(box);
+  var d=state.brData;
+  if(!d){
+   kpis.className='kpis hidden';
+   return;
+  }
+  if(!d.ok){
+   kpis.className='kpis hidden';
+   box.appendChild(el('div',{className:'panel-box'},d.error||'Unable to analyze competitor URLs.'));
+   return;
+  }
+  var sm=d.summary||{};
+  kpis.className='kpis';
+  [
+   ['Competitors Fetched',String(sm.competitorsFetched||0)+' / '+String(sm.competitorsTotal||0)],
+   ['Median Words',sm.medianWords!==null&&sm.medianWords!==undefined?String(sm.medianWords):'-'],
+   ['Median H2 Sections',sm.medianH2Count!==null&&sm.medianH2Count!==undefined?String(sm.medianH2Count):'-'],
+   ['Missing / Gap Flags',String((d.targetGaps||[]).length)],
+   ['Brief Terms',String((d.topTerms||[]).length)]
+  ].forEach(function(pair){
+   var c=el('div',{className:'kpi'});
+   c.appendChild(el('div',{className:'kpi-label'},pair[0]));
+   c.appendChild(el('div',{className:'kpi-val'},pair[1]));
+   kpis.appendChild(c);
+  });
+
+  var split=el('div',{className:'split-tools'});
+  var compPanel=el('div',{className:'panel-box'});
+  compPanel.appendChild(el('h3',null,'Competitor Matrix'));
+  var compRows=(d.competitors||[]).map(function(c){
+   var feat=[];
+   if(c.hasTable)feat.push('Table');
+   if(c.hasFaq)feat.push('FAQ');
+   if(c.hasPricing)feat.push('Pricing');
+   return [
+    '#'+String(c.position||c.sourceIndex||'-'),
+    makeLink(c.url,c.url),
+    String(c.wordCount??'-'),
+    String(c.h2Count??'-'),
+    feat.length?feat.join(', '):'-',
+    Array.isArray(c.schemaTypes)&&c.schemaTypes.length?c.schemaTypes.slice(0,3).join(', '):'none'
+   ];
+  });
+  compPanel.appendChild(buildTable(['#','URL','Words','H2','Formats','JSON-LD'],compRows));
+  split.appendChild(compPanel);
+
+  var gapPanel=el('div',{className:'panel-box'});
+  gapPanel.appendChild(el('h3',null,'SERP Terms & Target Gaps'));
+  if(Array.isArray(d.targetGaps)&&d.targetGaps.length>0){
+   var gapRows=d.targetGaps.map(function(g){
+    return [sevBadge(g.severity||'info'),g.code,g.message];
+   });
+   gapPanel.appendChild(buildTable(['Severity','Gap','Finding'],gapRows));
+  }else if(Array.isArray(d.topTerms)&&d.topTerms.length>0){
+   var termRows=d.topTerms.slice(0,12).map(function(t){
+    return [t.term,String(t.competitorCount??t.count??'-')];
+   });
+   gapPanel.appendChild(buildTable(['Shared SERP Term','Competitor Pages'],termRows));
+  }else{
+   gapPanel.appendChild(el('p',{className:'muted'},'No shared gaps found.'));
+  }
+  split.appendChild(gapPanel);
+
+  var wcLabels=[];
+  var wcValues=[];
+  var wcColors=[];
+  if(d.target&&typeof d.target.wordCount==='number'){
+   wcLabels.push('YOUR TARGET');
+   wcValues.push(d.target.wordCount);
+   wcColors.push('#014cd9');
+  }
+  (d.competitors||[]).forEach(function(c,i){
+   var label='#'+String(c.position||i+1);
+   try{label+=' '+new URL(c.url).hostname.replace(/^www\./,'');}catch(_e){}
+   wcLabels.push(label);
+   wcValues.push(c.wordCount||0);
+   wcColors.push('#94a3b8');
+  });
+  if(wcLabels.length>0){
+   var wcCard=createChartCard('Word Count Benchmark: Target vs Competitors','br-words-chart',180);
+   wcCard.style.marginBottom='12px';
+   box.appendChild(wcCard);
+   drawChart('br-words-chart',{
+    type:'bar',
+    data:{labels:wcLabels,datasets:[{label:'Visible Words',data:wcValues,backgroundColor:wcColors,borderRadius:2}]},
+    options:{
+     indexAxis:'y',
+     plugins:{legend:{display:false}},
+     scales:{x:{beginAtZero:true,grid:{color:'#ebedf0'},ticks:{color:'#6b7280',font:{size:11}}},y:{grid:{display:false},ticks:{color:'#111111',font:{size:11}}}}
+    }
+   });
+  }
+  box.appendChild(split);
+
+  var mdPanel=el('div',{className:'panel-box'});
+  var mdHead=el('div',{className:'patch-head'});
+  mdHead.appendChild(el('h3',{style:'margin:0'},'Generated Markdown Content Brief'));
+  var mdActs=el('div',{style:'display:flex;gap:6px'});
+  var copyMdBtn=el('button',{type:'button',className:'primary'},'Copy Markdown Brief');
+  copyMdBtn.addEventListener('click',function(){
+   navigator.clipboard.writeText(d.briefMarkdown||'').then(function(){
+    copyMdBtn.textContent='Copied!';
+    setTimeout(function(){copyMdBtn.textContent='Copy Markdown Brief';},1500);
+   }).catch(function(){});
+  });
+  var dlMdBtn=el('button',{type:'button'},'Download .md');
+  dlMdBtn.addEventListener('click',function(){
+   var blob=new Blob([d.briefMarkdown||''],{type:'text/markdown;charset=utf-8'});
+   var a=document.createElement('a');
+   a.href=URL.createObjectURL(blob);
+   a.download='content-brief.md';
+   a.click();
+   setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
+  });
+  mdActs.appendChild(copyMdBtn);
+  mdActs.appendChild(dlMdBtn);
+  mdHead.appendChild(mdActs);
+  mdPanel.appendChild(mdHead);
+  mdPanel.appendChild(el('pre',{className:'patch-pre'},d.briefMarkdown||''));
+  box.appendChild(mdPanel);
+ }
+
+ function renderRedirectsStudio(){
+  var kpis=document.getElementById('rd-kpis');
+  var box=document.getElementById('rd-results');
+  destroyCharts(['rd-health-chart']);
+  clear(kpis);
+  clear(box);
+  var d=state.rdData;
+  document.getElementById('rd-copy-csv').disabled=!(d&&d.csv);
+  document.getElementById('rd-copy-rules').disabled=!(d&&d.fixRulesText);
+  if(!d){
+   kpis.className='kpis hidden';
+   return;
+  }
+  kpis.className='kpis';
+  var sm=d.summary||{};
+  [
+   ['URLs Traced',sm.totalUrls||0],
+   ['Clean 2xx',sm.tracedOk||0],
+   ['Multi-Hop Chains',sm.chains||0],
+   ['302 Temporary',sm.temporaryRedirects||0],
+   ['Loops / Errors',(sm.loops||0)+(sm.errors||0)+(sm.brokenTargets||0)],
+   ['Rules Generated',sm.generatedRules||0]
+  ].forEach(function(pair){
+   var c=el('div',{className:'kpi'});
+   c.appendChild(el('div',{className:'kpi-label'},pair[0]));
+   c.appendChild(el('div',{className:'kpi-val'},String(pair[1])));
+   kpis.appendChild(c);
+  });
+
+  var rdChartCard=createChartCard('Redirect Chain Health Breakdown','rd-health-chart',165);
+  rdChartCard.style.marginBottom='12px';
+  box.appendChild(rdChartCard);
+  drawChart('rd-health-chart',{
+   type:'bar',
+   data:{
+    labels:['Clean 2xx','Multi-Hop Chains','302 Temporary','Broken 4xx/5xx','Loops / Blocked'],
+    datasets:[{
+     label:'URLs',
+     data:[sm.tracedOk||0,sm.chains||0,sm.temporaryRedirects||0,sm.brokenTargets||0,(sm.loops||0)+(sm.errors||0)],
+     backgroundColor:['#157347','#014cd9','#b45309','#b91c1c','#7f1d1d'],
+     borderRadius:2
+    }]
+   },
+   options:{
+    plugins:{legend:{display:false}},
+    scales:{y:{beginAtZero:true,grid:{color:'#ebedf0'},ticks:{precision:0,color:'#6b7280',font:{size:11}}},x:{grid:{display:false},ticks:{color:'#111111',font:{size:11}}}}
+   }
+  });
+
+  var rows=(d.rows||[]).map(function(r){
+   var stBadge=r.error?el('span',{className:'badge b-err'},'ERR'):(r.finalStatus?statusBadge(r.finalStatus):el('span',{className:'badge b-err'},'ERR'));
+   var targetNode=r.error?el('span',{style:'color:var(--err);font-size:12px'},r.error):(r.finalUrl?makeLink(r.finalUrl,r.finalUrl):'-');
+   return [
+    r.startUrl,
+    r.chainText,
+    stBadge,
+    targetNode,
+    String(r.totalTtfbMs??0)+' ms'
+   ];
+  });
+  box.appendChild(buildTable(['Start URL','Chain','Final','Final Target','TTFB'],rows));
+
+  var rulePanel=el('div',{className:'panel-box',style:'margin-top:12px'});
+  rulePanel.appendChild(el('h3',null,'Generated Server Collapse Rules ('+String(d.planFormat||'nginx')+')'));
+  rulePanel.appendChild(el('pre',{className:'patch-pre',id:'rd-fix-rules'},d.fixRulesText||''));
+  box.appendChild(rulePanel);
+ }
+
+ async function loadApiCatalog(){
+  var box=document.getElementById('api-catalog-box');
+  if(!box)return;
+  clear(box);
+  if(!state.apiCatalog){
+   state.apiCatalog=await apiGet('/api/studio/catalog');
+  }
+  var eps=(state.apiCatalog&&state.apiCatalog.endpoints)||[];
+  eps.forEach(function(ep){
+   var card=el('div',{className:'patch-card'});
+   var head=el('div',{className:'patch-head'});
+   var titleWrap=el('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'});
+   titleWrap.appendChild(el('span',{className:ep.method==='POST'?'badge b-info':'badge b-ok'},ep.method));
+   titleWrap.appendChild(el('code',{style:'font-weight:700'},ep.path));
+   titleWrap.appendChild(el('span',null,ep.title));
+   var copyBtn=el('button',{type:'button'},'Copy curl');
+   copyBtn.addEventListener('click',function(){
+    navigator.clipboard.writeText(ep.curl).then(function(){
+     copyBtn.textContent='Copied!';
+     setTimeout(function(){copyBtn.textContent='Copy curl';},1500);
+    }).catch(function(){});
+   });
+   head.appendChild(titleWrap);
+   head.appendChild(copyBtn);
+   card.appendChild(head);
+   card.appendChild(el('p',{className:'muted',style:'margin:0 0 8px;font-size:12px'},ep.description));
+   card.appendChild(el('pre',{className:'patch-pre'},ep.curl));
+   box.appendChild(card);
+  });
+ }
+
  async function loadActiveTab(){
-  if(state.tab==='pages')await loadPages();
+  if(state.tab==='dashboard')renderDashboardCharts();
+  else if(state.tab==='pages')await loadPages();
   else if(state.tab==='graph')await loadGraph();
   else if(state.tab==='findings')await loadFindings();
   else if(state.tab==='geo')await loadGeo();
@@ -1701,6 +2339,7 @@ export const uiClientScript=`(function(){
   else if(state.tab==='watch')await loadWatch();
   else if(state.tab==='diff')await runDiff();
   else if(state.tab==='patches')await loadPatches();
+  else if(state.tab==='api')await loadApiCatalog();
  }
 
  async function loadOverview(){
@@ -1709,12 +2348,14 @@ export const uiClientScript=`(function(){
    renderExecStrip();
    renderSlices();
    renderKpis();
+   if(state.tab==='dashboard')renderDashboardCharts();
    return;
   }
   state.overview=await apiGet('/api/snapshots/'+state.snapshotId+'/overview');
   renderExecStrip();
   renderSlices();
   renderKpis();
+  if(state.tab==='dashboard')renderDashboardCharts();
  }
 
  function populateSnapshotSelectors(selectNewest){
@@ -2088,6 +2729,120 @@ export const uiClientScript=`(function(){
    searchTimer=setTimeout(function(){state.findingSearch=e.target.value;loadFindings();},180);
   });
   document.getElementById('diff-run').addEventListener('click',runDiff);
+  document.getElementById('kw-form').addEventListener('submit',async function(e){
+   e.preventDefault();
+   var msg=document.getElementById('kw-msg');
+   var btn=document.getElementById('kw-run-btn');
+   btn.disabled=true;
+   msg.textContent='Querying autocomplete suggestions...';
+   try{
+    var res=await apiMutate('POST','/api/studio/keywords',{
+     seed:document.getElementById('kw-seed').value.trim(),
+     provider:document.getElementById('kw-provider').value,
+     locale:document.getElementById('kw-locale').value,
+     mode:document.getElementById('kw-mode').value,
+     maxRequests:Number(document.getElementById('kw-max-req').value)||20,
+     useCache:true
+    });
+    state.kwData=res;
+    state.kwCluster='all';
+    msg.textContent='Found '+res.summary.total+' keywords across '+res.summary.clustersCount+' clusters (cache hits: '+res.summary.cacheHits+').';
+    renderKeywordsStudio();
+   }catch(err){
+    msg.textContent=err.message;
+   }finally{
+    btn.disabled=false;
+   }
+  });
+  document.getElementById('kw-intent-filter').addEventListener('change',function(e){
+   state.kwIntent=e.target.value;
+   renderKeywordsStudio();
+  });
+  document.getElementById('kw-filter').addEventListener('input',function(e){
+   state.kwFilter=e.target.value;
+   renderKeywordsStudio();
+  });
+  document.getElementById('kw-copy-csv').addEventListener('click',function(){
+   if(state.kwData&&state.kwData.csv){
+    navigator.clipboard.writeText(state.kwData.csv).then(function(){
+     document.getElementById('kw-msg').textContent='Keyword CSV copied to clipboard.';
+    }).catch(function(){});
+   }
+  });
+  document.getElementById('kw-send-brief').addEventListener('click',function(){
+   var seedVal=document.getElementById('kw-seed').value.trim();
+   if(seedVal)document.getElementById('br-query').value=seedVal;
+   state.tab='brief';
+   updateTabUi();
+   loadActiveTab();
+  });
+  document.getElementById('br-form').addEventListener('submit',async function(e){
+   e.preventDefault();
+   var msg=document.getElementById('br-msg');
+   var btn=document.getElementById('br-run-btn');
+   var urls=document.getElementById('br-competitors').value.split(/[\\r\\n]+/).map(function(s){return s.trim();}).filter(Boolean);
+   if(urls.length===0){
+    msg.textContent='Enter at least 1 competitor URL.';
+    return;
+   }
+   btn.disabled=true;
+   msg.textContent='Fetching competitor pages and building Content Brief...';
+   try{
+    var res=await apiMutate('POST','/api/studio/competitor-gap',{
+     primaryQuery:document.getElementById('br-query').value.trim(),
+     targetUrl:document.getElementById('br-target-url').value.trim(),
+     competitorUrls:urls,
+     locale:document.getElementById('br-locale').value
+    });
+    state.brData=res;
+    msg.textContent=res.ok?'Analyzed '+res.summary.competitorsFetched+' competitors and generated Content Brief.':'Unable to fetch readable competitor HTML.';
+    renderBriefStudio();
+   }catch(err){
+    msg.textContent=err.message;
+   }finally{
+    btn.disabled=false;
+   }
+  });
+  document.getElementById('rd-form').addEventListener('submit',async function(e){
+   e.preventDefault();
+   var msg=document.getElementById('rd-msg');
+   var btn=document.getElementById('rd-run-btn');
+   var urls=document.getElementById('rd-urls').value.split(/[\\r\\n]+/).map(function(s){return s.trim();}).filter(Boolean);
+   if(urls.length===0){
+    msg.textContent='Enter at least 1 URL to trace.';
+    return;
+   }
+   btn.disabled=true;
+   msg.textContent='Tracing redirects hop-by-hop...';
+   try{
+    var res=await apiMutate('POST','/api/studio/redirects',{
+     urls:urls,
+     planFormat:document.getElementById('rd-format').value,
+     planStatus:Number(document.getElementById('rd-status').value)||301
+    });
+    state.rdData=res;
+    msg.textContent='Traced '+res.summary.totalUrls+' URLs: '+res.summary.chains+' multi-hop chains, '+res.summary.temporaryRedirects+' temporary 302s, '+res.summary.generatedRules+' rules generated.';
+    renderRedirectsStudio();
+   }catch(err){
+    msg.textContent=err.message;
+   }finally{
+    btn.disabled=false;
+   }
+  });
+  document.getElementById('rd-copy-csv').addEventListener('click',function(){
+   if(state.rdData&&state.rdData.csv){
+    navigator.clipboard.writeText(state.rdData.csv).then(function(){
+     document.getElementById('rd-msg').textContent='Redirect trace CSV copied to clipboard.';
+    }).catch(function(){});
+   }
+  });
+  document.getElementById('rd-copy-rules').addEventListener('click',function(){
+   if(state.rdData&&state.rdData.fixRulesText){
+    navigator.clipboard.writeText(state.rdData.fixRulesText).then(function(){
+     document.getElementById('rd-msg').textContent='Redirect server rules copied to clipboard.';
+    }).catch(function(){});
+   }
+  });
   document.getElementById('audit-form').addEventListener('submit',async function(e){
    e.preventDefault();
    if(!state.meta.allowNetwork)return;
