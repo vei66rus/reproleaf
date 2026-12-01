@@ -456,6 +456,30 @@ export function buildStudioApiCatalog(origin='http://127.0.0.1:4180'){
  const base=String(origin||'http://127.0.0.1:4180').replace(/\/+$/,'');
  const endpoints=[
   {
+   id:'traffic-overlay',
+   method:'GET',
+   path:'/api/workspace/traffic',
+   title:'Get GSC & GA4 Traffic Crawl Overlay',
+   description:'Returns matched GSC clicks/impressions/CTR/position and GA4 sessions/conversions overlaid onto crawled pages, depth buckets, TTFB buckets, and open findings.',
+   body:null
+  },
+  {
+   id:'traffic-import',
+   method:'POST',
+   path:'/api/workspace/traffic/import',
+   title:'Import GSC or GA4 CSV Overlay',
+   description:'Parses exported Google Search Console and/or GA4 Pages CSV files offline, merges them per normalized URL in SQLite, and refreshes traffic-weighted issues and quick wins.',
+   body:{gscCsv:'Query,Page,Clicks,Impressions,Position\nseo audit,https://example.com/,42,800,6.2',ga4Csv:''}
+  },
+  {
+   id:'traffic-sync',
+   method:'POST',
+   path:'/api/workspace/traffic/sync',
+   title:'Live Google Search Console & GA4 API Sync',
+   description:'Authenticates locally via Service Account JSON JWT or OAuth token and fetches live GSC Search Analytics + GA4 RunReport metrics onto the active crawl snapshot.',
+   body:{gscProperty:'auto',ga4PropertyId:'',days:28,serviceAccountPath:'./credentials/google-service-account.json'}
+  },
+  {
    id:'keywords',
    method:'POST',
    path:'/api/studio/keywords',
@@ -502,6 +526,214 @@ export function buildStudioApiCatalog(origin='http://127.0.0.1:4180'){
    title:'List 24/7 Watch Monitors',
    description:'Returns active scheduled monitors tracking robots.txt, /llms.txt, canonicals, noindex regressions, and TTFB spikes.',
    body:null
+  },
+  {
+   id:'ranks-projects',
+   method:'GET',
+   path:'/api/ranks/projects',
+   title:'List SERP Rank Tracker Projects',
+   description:'Returns tracked domains with keyword counts and latest daily SERP/GSC rank snapshot dates.',
+   body:null
+  },
+  {
+   id:'ranks-sync-gsc',
+   method:'POST',
+   path:'/api/ranks/projects/1/sync-gsc',
+   title:'Sync Daily Historical Ranks from GSC',
+   description:'Fetches daily date+query+page rankings from Google Search Console, auto-discovers top keywords, computes visibility score, and flags multi-URL cannibalization.',
+   body:{gscProperty:'auto',days:30,maxKeywords:50,autoDiscover:true,serviceAccountPath:'./credentials/google-service-account.json'}
+  },
+  {
+   id:'ranks-import',
+   method:'POST',
+   path:'/api/ranks/projects/1/import',
+   title:'Import SERP JSON or Rank CSV Snapshots',
+   description:'Imports Chrome Extension Top-10 SERP JSON snapshots (with AI Overview detection) or historical rank CSVs offline into SQLite.',
+   body:{format:'auto',csvText:'date,keyword,position,url,impressions\n2026-11-30,technical seo audit,4,https://example.com/seo,420'}
+  },
+  {
+   id:'executive-overview',
+   method:'GET',
+   path:'/api/workspace/executive',
+   title:'Executive Project & Domain Overview',
+   description:'Merges crawl health, AI/GEO readiness, GSC/GA4 traffic, and daily SERP rank series into multi-domain sparklines and stacked keyword distribution datasets.',
+   body:null
+  },
+  {
+   id:'backlinks-report',
+   method:'GET',
+   path:'/api/workspace/backlinks',
+   title:'Backlinks, Anchors & Reclamation Audit',
+   description:'Returns referring domains, anchor distribution, dofollow ratio, and broken/redirected backlink reclamation targets joined with crawled URL status.',
+   body:null
+  },
+  {
+   id:'backlinks-import',
+   method:'POST',
+   path:'/api/workspace/backlinks/import',
+   title:'Import Backlinks or GSC Links CSV',
+   description:'Parses Ahrefs/Semrush Backlinks CSV or Google Search Console External Links exports offline into SQLite and flags 404/301 reclamation targets.',
+   body:{format:'auto',csvText:'Referring page URL,Target URL,Anchor,Rel,Domain Rating\nhttps://dev.example/post,https://example.com/,example brand,dofollow,68'}
+  },
+  {
+   id:'competitors-gap',
+   method:'GET',
+   path:'/api/workspace/competitors',
+   title:'Competitor Keyword & Technical Gap Matrix',
+   description:'Returns domain strength radar metrics and keyword overlap/gap breakdown (Missing, Untapped, Weak, Strong, Shared, Unique) against stored competitors.',
+   body:null
+  },
+  {
+   id:'competitors-import',
+   method:'POST',
+   path:'/api/workspace/competitors/import',
+   title:'Import Competitor Organic Keywords CSV',
+   description:'Ingests Semrush, Ahrefs, or simple CSV keyword rankings for a competitor domain (SSRF-guarded) and persists gap analysis in SQLite.',
+   body:{competitorOrigin:'https://competitor-seo.example',competitorName:'Competitor Lab',format:'auto',csvText:'Keyword,Position,Search Volume,Traffic,URL\ntechnical seo audit,2,2400,680,https://competitor-seo.example/audit'}
+  },
+  {
+   id:'watch-digest',
+   method:'GET',
+   path:'/api/watch/digest',
+   title:'24/7 Watch Regression Digest & Uptime Feed',
+   description:'Aggregates monitor uptime pass rate, alerting count, latest regressions/changes, and copy-ready Markdown digest across 24/7 Watch checks.',
+   body:null
+  },
+  {
+   id:'client-report',
+   method:'GET',
+   path:'/api/snapshots/1/report',
+   title:'White-Label Executive Client Report (HTML / PDF)',
+   description:'Builds a standalone zero-JS, print-ready HTML/PDF client report merging Crawl Health, Organic Visibility SVG charts, Backlinks Reclamation, Competitor Gap, and Watch Digest.',
+   body:null
+  },
+  {
+   id:'cwv-dashboard',
+   method:'GET',
+   path:'/api/workspace/cwv',
+   title:'Core Web Vitals & Crawl TTFB Dashboard',
+   description:'Aggregates persisted CrUX/PSI field + lab metrics (LCP, INP, CLS) with crawl TTFB distribution and slowest URL prioritization.',
+   body:null
+  },
+  {
+   id:'sitemap-diff',
+   method:'POST',
+   path:'/api/workspace/sitemap-diff',
+   title:'Sitemap.xml vs Crawl Indexability Diff',
+   description:'Compares sitemap.xml URLs against crawled SQLite nodes to expose sitemap pollution (4xx/3xx/noindex), uncrawled URLs, missing indexable pages, and emits clean sitemap XML.',
+   body:{sitemapXml:'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>'}
+  },
+  {
+   id:'indexnow-push',
+   method:'POST',
+   path:'/api/workspace/indexnow',
+   title:'IndexNow Instant Search Ping (SSRF Guarded)',
+   description:'Submits newly published or repaired URLs directly to IndexNow (or validates an offline dry-run preview when started without --allow-network).',
+   body:{host:'example.com',key:'reproleaf1234',urls:['https://example.com/updated-page']}
+  },
+  {
+   id:'demo-seed',
+   method:'POST',
+   path:'/api/workspace/demo-seed',
+   title:'Load Interactive Demo Workspace',
+   description:'Populates SQLite with a rich multi-snapshot SaaS demo workspace (crawl, GSC/GA4 traffic, daily ranks, backlinks, competitor gaps, CWV, and 24/7 watch digest) for instant zero-network exploration.',
+   body:{}
+  },
+  {
+   id:'extension-bridge-handoff',
+   method:'POST',
+   path:'/api/bridge/handoff',
+   title:'Chrome Extension One-Click Handoff',
+   description:'Accepts an active page or live SERP Top-10 payload from the Reproleaf Chrome extension (restricted to chrome-extension:// origins) and returns a one-time workbench launch URL.',
+   body:{mode:'serp',url:'https://www.google.com/search?q=technical+seo+audit',query:'technical seo audit',urls:['https://example.com/guide','https://competitor.example/seo']}
+  },
+  {
+   id:'intel-providers',
+   method:'GET',
+   path:'/api/intel/providers',
+   title:'Open Sources & Masked BYOK Vault Status',
+   description:'Lists free keyless intelligence sources (DuckDuckGo, Wikipedia, Common Crawl, Wayback CDX, Google Suggest) plus masked status of locally stored optional BYOK API keys.',
+   body:null
+  },
+  {
+   id:'intel-live-search',
+   method:'POST',
+   path:'/api/intel/live-search',
+   title:'Live SERP & Entity Search (Free Open + BYOK)',
+   description:'Runs live SERP retrieval via free DuckDuckGo + Wikipedia + Google Suggest or optional Serper / Brave / DataForSEO keys, optionally enriched with OpenPageRank Domain Authority.',
+   body:{query:'technical seo checklist',provider:'auto',locale:'en',country:'us',limit:10}
+  },
+  {
+   id:'intel-domain',
+   method:'POST',
+   path:'/api/intel/domain',
+   title:'Open Domain Intelligence (Common Crawl + Wayback + Authority)',
+   description:'Aggregates Common Crawl CDX indexed sample, Wayback Machine archive timeline, Wikipedia entity recognition, and optional OpenPageRank / DataForSEO backlinks summary.',
+   body:{domain:'example.com',includeWayback:true,includeCommonCrawl:true,includeBacklinks:true,limit:40}
+  },
+  {
+   id:'google-oauth-status',
+   method:'GET',
+   path:'/api/auth/google/status',
+   title:'Google OAuth Loopback PKCE Status',
+   description:'Returns loopback redirectUri, configured Client ID mask, active token status, and scopes for 1-click Search Console & GA4 OAuth sync.',
+   body:null
+  },
+  {
+   id:'watch-github-action',
+   method:'GET',
+   path:'/api/watch/monitors/1/github-action',
+   title:'24/7 GitHub Actions Cloud Watch Generator',
+   description:'Generates a zero-cost GitHub Actions cron workflow YAML that runs Reproleaf Watch 24/7 with repository secrets and dispatch alerts.',
+   body:null
+  },
+  {
+   id:'gsc-multi-insights',
+   method:'POST',
+   path:'/api/gsc/insights/sync',
+   title:'Multi-Property GSC Insights Sync',
+   description:'Pulls 28-90 day daily clicks, impressions, CTR, and average position series across all verified Google Search Console properties using OAuth or Service Account.',
+   body:{days:90,searchType:'web',device:'all',useOAuth:true}
+  },
+  {
+   id:'intel-bot-parity',
+   method:'POST',
+   path:'/api/intel/bot-parity',
+   title:'Live AI-Crawler Parity & Cloaking Diff',
+   description:'Compares Browser baseline vs Googlebot, OAI-SearchBot, GPTBot, PerplexityBot, and ClaudeBot for HTTP blocks, WAF challenges, noindex cloaking, and content drops.',
+   body:{url:'https://example.com'}
+  },
+  {
+   id:'intel-infra-audit',
+   method:'POST',
+   path:'/api/intel/infra',
+   title:'DNS, RDAP & Certificate Transparency Subdomain Audit',
+   description:'Inspects SPF/DMARC/CAA DNS records, HTTP/3 Alt-Svc, security headers, RDAP domain expiry, and crt.sh staging/shadow subdomains at $0 cost.',
+   body:{domain:'example.com',includeSubdomains:true,includeRdap:true}
+  },
+  {
+   id:'cwv-crux-history',
+   method:'POST',
+   path:'/api/workspace/cwv/history',
+   title:'25-Week Google CrUX Field History',
+   description:'Retrieves 40 weekly Chrome UX Report p75 series for LCP, INP, CLS, FCP, and TTFB and flags multi-month Core Web Vitals regressions.',
+   body:{url:'https://example.com',strategy:'mobile'}
+  },
+  {
+   id:'backlinks-donor-vet',
+   method:'POST',
+   path:'/api/backlinks/donor-vet',
+   title:'Link Donor & PBN Safety Vetter',
+   description:'Audits a target link seller URL for PBN topic pivots, expired Wayback gaps, link-farm footprints, toxic casino/CBD outbound links, noindex traps, and DNS authenticity with a BUY / CAUTION / AVOID verdict.',
+   body:{url:'https://example.com/article',targetNiche:'technical seo'}
+  },
+  {
+   id:'backlinks-donor-vet-batch',
+   method:'POST',
+   path:'/api/backlinks/donor-vet/batch',
+   title:'Bulk Link Broker Sheet Vetter',
+   description:'Vets up to 15 donor candidate URLs in parallel and ranks them BUY -> CAUTION -> AVOID by safety score and PBN risk.',
+   body:{urls:['https://example.com/post-1','https://another.example/post-2'],targetNiche:'technical seo'}
   }
  ];
 

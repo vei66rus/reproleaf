@@ -36,7 +36,7 @@ async function resolveExtractors(values){
  return extractionRulesArraySchema.parse(rules);
 }
 try{
- const {values,positionals}=parseArgs({args,allowPositionals:true,options:{help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},case:{type:'string'},all:{type:'boolean'},variant:{type:'string',default:'both'},output:{type:'string'},port:{type:'string',default:'4179'},adapter:{type:'string'},'allow-network':{type:'boolean'},'allow-browser':{type:'boolean'},packet:{type:'string'},report:{type:'string'},file:{type:'string'},url:{type:'string'},inventory:{type:'string'},skill:{type:'string'},dest:{type:'string'},stack:{type:'string'},'render-mode':{type:'string'},symptom:{type:'string'},category:{type:'string'},package:{type:'string'},context:{type:'string'},application:{type:'string'},'target-url':{type:'string'},before:{type:'string'},after:{type:'string'},method:{type:'string'},locale:{type:'string',default:'en'},queries:{type:'string'},result:{type:'string'},model:{type:'string'},endpoint:{type:'string',default:'http://127.0.0.1:11434'},'max-tokens':{type:'string',default:'2048'},robots:{type:'string'},sitemap:{type:'string'},'site-url':{type:'string'},pages:{type:'string'},glossary:{type:'string'},dir:{type:'string'},format:{type:'string',default:'json'},preset:{type:'string',default:'saas'},'max-pages':{type:'string',default:'50'},'max-depth':{type:'string',default:'3'},'max-bytes':{type:'string',default:'2097152'},'crawl-delay':{type:'string',default:'100'},concurrency:{type:'string',default:'3'},'no-robots':{type:'boolean'},'no-sitemap':{type:'boolean'},'no-retain-html':{type:'boolean'},'check-outlinks':{type:'boolean'},'max-outlinks':{type:'string',default:'200'},'per-host-delay':{type:'string',default:'300'},extract:{type:'string'},'extract-file':{type:'string'},gsc:{type:'string'},logs:{type:'string'},'render-js':{type:'boolean'},'max-render-pages':{type:'string',default:'25'},save:{type:'boolean'},id:{type:'string'},status:{type:'string'},origin:{type:'string'},routes:{type:'string'},crawled:{type:'string'},provider:{type:'string',default:'google'},mode:{type:'string',default:'questions'},seed:{type:'string'},strategy:{type:'string',default:'mobile'},domain:{type:'string'},location:{type:'string',default:'2840'},action:{type:'string',default:'volumes'},'api-key':{type:'string'},'crux-key':{type:'string'},psi:{type:'boolean'},'psi-strategy':{type:'string',default:'mobile'},'dom-file':{type:'string'},'min-overlap':{type:'string',default:'3'},'max-urls':{type:'string',default:'50000'},'check-llms':{type:'boolean'},webhook:{type:'string'},slack:{type:'string'},'telegram-chat':{type:'string'},'max-ttfb':{type:'string'}}});
+ const {values,positionals}=parseArgs({args,allowPositionals:true,options:{help:{type:'boolean',short:'h'},version:{type:'boolean',short:'v'},case:{type:'string'},all:{type:'boolean'},variant:{type:'string',default:'both'},output:{type:'string'},port:{type:'string',default:'4179'},adapter:{type:'string'},'allow-network':{type:'boolean'},offline:{type:'boolean'},'allow-browser':{type:'boolean'},packet:{type:'string'},report:{type:'string'},file:{type:'string'},url:{type:'string'},inventory:{type:'string'},skill:{type:'string'},dest:{type:'string'},stack:{type:'string'},'render-mode':{type:'string'},symptom:{type:'string'},category:{type:'string'},package:{type:'string'},context:{type:'string'},application:{type:'string'},'target-url':{type:'string'},before:{type:'string'},after:{type:'string'},method:{type:'string'},locale:{type:'string',default:'en'},queries:{type:'string'},result:{type:'string'},model:{type:'string'},endpoint:{type:'string',default:'http://127.0.0.1:11434'},'max-tokens':{type:'string',default:'2048'},robots:{type:'string'},sitemap:{type:'string'},'site-url':{type:'string'},pages:{type:'string'},glossary:{type:'string'},dir:{type:'string'},format:{type:'string',default:'json'},preset:{type:'string',default:'saas'},'max-pages':{type:'string',default:'50'},'max-depth':{type:'string',default:'3'},'max-bytes':{type:'string',default:'2097152'},'crawl-delay':{type:'string',default:'100'},concurrency:{type:'string',default:'3'},'no-robots':{type:'boolean'},'no-sitemap':{type:'boolean'},'no-retain-html':{type:'boolean'},'check-outlinks':{type:'boolean'},'max-outlinks':{type:'string',default:'200'},'per-host-delay':{type:'string',default:'300'},extract:{type:'string'},'extract-file':{type:'string'},gsc:{type:'string'},logs:{type:'string'},'render-js':{type:'boolean'},'max-render-pages':{type:'string',default:'25'},save:{type:'boolean'},id:{type:'string'},status:{type:'string'},origin:{type:'string'},routes:{type:'string'},crawled:{type:'string'},provider:{type:'string',default:'google'},mode:{type:'string',default:'questions'},seed:{type:'string'},strategy:{type:'string',default:'mobile'},domain:{type:'string'},location:{type:'string',default:'2840'},action:{type:'string',default:'volumes'},'api-key':{type:'string'},'crux-key':{type:'string'},psi:{type:'boolean'},'psi-strategy':{type:'string',default:'mobile'},'dom-file':{type:'string'},'min-overlap':{type:'string',default:'3'},'max-urls':{type:'string',default:'50000'},'check-llms':{type:'boolean'},webhook:{type:'string'},slack:{type:'string'},discord:{type:'string'},'telegram-chat':{type:'string'},'max-ttfb':{type:'string'},niche:{type:'string'}}});
  if(values.version||command==='version'){console.log(`reproleaf ${version}`);process.exit(0);}
  if(values.help||command==='help'){
   console.log([
@@ -44,7 +44,7 @@ try{
    '',
    'Quickstart:',
    '  npx reproleaf audit <url> --allow-network [--max-pages 100] [--check-outlinks] [--psi] [--output report.html] [--save]',
-   '  npx reproleaf ui [--port 4179] [--dir <path>] [--allow-network]',
+   '  npx reproleaf ui [--port 4179] [--dir <path>] [--offline]',
    '  npx reproleaf crux <url> --allow-network [--strategy mobile|desktop] [--api-key <key>] [--crux-key <key>] | --file <crux-or-psi.json>',
    '  npx reproleaf generate llms|redirects|schema|all --file <crawl.json>|--id <snapshotId> [--output <file|dir>]',
    '  npx reproleaf outlinks <url> --allow-network [--max-outlinks 200] [--output outlinks.json]',
@@ -52,7 +52,7 @@ try{
    '  npx -y reproleaf-mcp',
    '',
    'Crawling, Monitoring & Workspace:',
-   '  npx reproleaf ui [--port 4179] [--dir <path>] [--allow-network]',
+   '  npx reproleaf ui [--port 4179] [--dir <path>] [--offline]',
    '  npx reproleaf generate llms|redirects|schema|all --file <crawl.json>|--id <snapshotId> [--format nginx|htaccess|wp|json] [--output <file|dir>]',
    '  npx reproleaf crawl <url> --allow-network [--max-pages 50] [--extract <spec>] [--extract-file <rules.json>] [--no-retain-html] [--render-js] [--save] [--format json|html|csv|jsonl|sarif|inventory] [--output <file>]',
    '  npx reproleaf outlinks <url> --allow-network | --file <crawl.json> --allow-network [--max-outlinks 200] [--per-host-delay 300]',
@@ -62,7 +62,7 @@ try{
    '  npx reproleaf pagerank --file <crawl.json>',
    '  npx reproleaf workspace list | show --id <id> | save --file <crawl.json> | task --id <id> --status <status>',
    '  npx reproleaf crawl-diff --before <base.json|id> --after <curr.json|id>',
-   '  npx reproleaf watch --origin <url> --routes <r1,r2> --allow-network [--check-llms] [--max-ttfb 2000] [--save] [--webhook <url>|--slack <url>|--telegram-chat <id>]',
+   '  npx reproleaf watch --origin <url> --routes <r1,r2> --allow-network [--check-llms] [--max-ttfb 2000] [--save] [--webhook <url>|--slack <url>|--discord <url>|--telegram-chat <id>]',
    '  npx reproleaf logs --file <access.log|cf.jsonl> [--crawled <crawl.json>]',
    '',
    'Technical SEO, GEO & Markup:',
@@ -89,6 +89,7 @@ try{
    '  npx reproleaf serp-cluster --file <serp-entries.json> [--mode hard|soft] [--min-overlap 3]',
    '  npx reproleaf serp-gap --file <gap-input.json> [--locale en|ru]',
    '  npx reproleaf cocoon-audit --file <inventory.json>',
+   '  npx reproleaf donor-vet <url> --allow-network [--niche <text>]',
    '  npx reproleaf cocoon-plan --file <cocoon-plan.json>',
    '  npx reproleaf content-brief --file <brief-input.json> [--format md|json] [--output <file>]',
    '  npx reproleaf cannibalization-audit --file <pages.json>',
@@ -788,8 +789,8 @@ try{
   }else throw Error('Use watch --origin <url> --routes <r1,r2> --allow-network or watch --file <watch.json> --allow-network');
   if(values['check-llms'])config.checkLlmsTxt=true;
   if(values['max-ttfb'])config.maxTtfbMs=Number(values['max-ttfb']);
-  const alertChannel=values.webhook?'webhook':(values.slack?'slack':(values['telegram-chat']?'telegram':'none'));
-  const alertTarget=values.webhook||values.slack||values['telegram-chat']||'';
+  const alertChannel=values.webhook?'webhook':(values.slack?'slack':(values.discord?'discord':(values['telegram-chat']?'telegram':'none')));
+  const alertTarget=values.webhook||values.slack||values.discord||values['telegram-chat']||'';
   if(alertChannel!=='none'){
    await validateAlertDestination({channel:alertChannel,targetUrl:alertTarget,telegramChatId:alertTarget});
   }
@@ -1074,6 +1075,15 @@ try{
   console.log(JSON.stringify(result,null,2));
   if(!result.ok)process.exitCode=1;
  }
+ else if(command==='donor-vet'){
+  const targetUrl=values.url||positionals[0];
+  if(!targetUrl)throw Error('Use donor-vet <url> --allow-network [--niche <text>]');
+  if(!values['allow-network'])throw Error('donor-vet requires explicit --allow-network flag.');
+  const {vetLinkDonor}=await import('./donor-vetter.mjs');
+  const result=await vetLinkDonor({url:targetUrl,targetNiche:values.niche||''});
+  console.log(JSON.stringify(result,null,2));
+  if(result.verdict==='AVOID')process.exitCode=1;
+ }
  else if(command==='benchmark'){
   if(!values['allow-network'])throw Error('Benchmark runner requires explicit --allow-network flag.');
   const {readFile,writeFile}=await import('node:fs/promises');
@@ -1097,9 +1107,9 @@ try{
   const {startUiServer}=await import('./ui-server.mjs');
   const port=Number(values.port);
   if(!Number.isInteger(port)||port<0||port>65535)throw Error('Invalid port');
-  const allowNet=Boolean(values['allow-network']);
+  const allowNet=!Boolean(values.offline);
   const server=await startUiServer({port,dir:values.dir||process.cwd(),allowNetwork:allowNet});
-  console.log(`Reproleaf UI: ${server.origin} (loopback only, noindex, db: ${server.dbPath}${allowNet?', allow-network enabled':', read-only DB mode'})`);
+  console.log(`Reproleaf UI: ${server.origin} (loopback only, noindex, db: ${server.dbPath}${allowNet?', live network enabled':', offline DB mode'})`);
   for(const signal of ['SIGINT','SIGTERM'])process.once(signal,async()=>{await server.close();process.exit(0);});
  }
  else if(command==='generate'){

@@ -438,3 +438,144 @@ export async function auditFieldCwv(rawInput,{fetchImpl=fetch,lookupAll}={}){
   findings
  };
 }
+
+export const cruxHistorySchema=z.object({
+ url:z.string().url().max(2048),
+ strategy:z.enum(['mobile','desktop']).default('mobile'),
+ originOnly:z.boolean().default(false),
+ apiKey:z.string().min(1).max(256).optional(),
+ allowNetwork:z.boolean().default(false),
+ timeoutMs:z.number().int().min(1000).max(60000).default(20000),
+ cruxHistoryResponse:z.record(z.string(),z.unknown()).optional()
+}).strict().superRefine((val,ctx)=>{
+ if(!val.cruxHistoryResponse&&!val.allowNetwork){
+  ctx.addIssue({code:z.ZodIssueCode.custom,message:'Provide cruxHistoryResponse JSON or set allowNetwork: true (--allow-network).'});
+ }
+});
+
+function formatCruxDate(d){
+ if(!d||typeof d!=='object')return '';
+ const y=Number(d.year||0);
+ const m=String(Number(d.month||0)).padStart(2,'0');
+ const day=String(Number(d.day||0)).padStart(2,'0');
+ return y>0?`${y}-${m}-${day}`:'';
+}
+
+function readP75SeriesVal(seriesObj,idx,isCls=false){
+ const raw=seriesObj?.percentilesTimeseries?.p75s?.[idx];
+ if(raw===null||raw===undefined||raw==='')return null;
+ const num=Number(raw);
+ if(!Number.isFinite(num))return null;
+ return isCls?Number(num.toFixed(2)):Math.round(num);
+}
+
+export function parseCruxHistoryResponse(payload,{originFallback=false}={}){
+ const rec=payload?.record||{};
+ const periods=Array.isArray(rec?.collectionPeriods)?rec.collectionPeriods:[];
+ const metrics=rec?.metrics||{};
+ const points=[];
+ for(let i=0;i<periods.length;i++){
+  const p=periods[i];
+  points.push({
+   startDate:formatCruxDate(p?.firstDate),
+   endDate:formatCruxDate(p?.lastDate),
+   lcpMs:readP75SeriesVal(metrics.largest_contentful_paint,i,false),
+   inpMs:readP75SeriesVal(metrics.interaction_to_next_paint,i,false),
+   cls:readP75SeriesVal(metrics.cumulative_layout_shift,i,true),
+   fcpMs:readP75SeriesVal(metrics.first_contentful_paint,i,false),
+   ttfbMs:readP75SeriesVal(metrics.experimental_time_to_first_byte,i,false)
+  });
+ }
+
+ const validPoints=points.filter(pt=>pt.lcpMs!==null||pt.inpMs!==null||pt.cls!==null||pt.fcpMs!==null||pt.ttfbMs!==null);
+ const oldest=validPoints[0]||null;
+ const latest=validPoints[validPoints.length-1]||null;
+ const numDelta=(a,b,digits=0)=>a!==null&&b!==null?Number((a-b).toFixed(digits)):null;
+ const deltas=oldest&&latest
+  ?{
+   lcpMs:numDelta(latest.lcpMs,oldest.lcpMs,0),
+   inpMs:numDelta(latest.inpMs,oldest.inpMs,0),
+   cls:numDelta(latest.cls,oldest.cls,2),
+   ttfbMs:numDelta(latest.ttfbMs,oldest.ttfbMs,0)
+  }
+  :null;
+
+ const regressions=[];
+ if(deltas){
+  if(deltas.lcpMs!==null&&(deltas.lcpMs>=300||(latest.lcpMs>4000&&oldest.lcpMs<=4000))){
+   regressions.push({metric:'LCP',delta:deltas.lcpMs,oldest:oldest.lcpMs,latest:latest.lcpMs,severity:latest.lcpMs>4000?'error':'warning',message:`25-week LCP regressed by +${deltas.lcpMs} ms (${oldest.lcpMs} -> ${latest.lcpMs} ms).`});
+  }
+  if(deltas.inpMs!==null&&(deltas.inpMs>=50||(latest.inpMs>500&&oldest.inpMs<=500))){
+   regressions.push({metric:'INP',delta:deltas.inpMs,oldest:oldest.inpMs,latest:latest.inpMs,severity:latest.inpMs>500?'error':'warning',message:`25-week INP regressed by +${deltas.inpMs} ms (${oldest.inpMs} -> ${latest.inpMs} ms).`});
+  }
+  if(deltas.cls!==null&&(deltas.cls>=0.05||(latest.cls>0.25&&oldest.cls<=0.25))){
+   regressions.push({metric:'CLS',delta:deltas.cls,oldest:oldest.cls,latest:latest.cls,severity:latest.cls>0.25?'error':'warning',message:`25-week CLS regressed by +${deltas.cls} (${oldest.cls} -> ${latest.cls}).`});
+  }
+ }
+
+ const isOrigin=Boolean(originFallback||(!rec?.key?.url&&rec?.key?.origin));
+ return {
+  ok:regressions.every(r=>r.severity!=='error'),
+  source:isOrigin?'origin':'url',
+  originFallback:isOrigin,
+  formFactor:rec?.key?.formFactor||null,
+  pointCount:points.length,
+  points,
+  oldest,
+  latest,
+  deltas,
+  regressions
+ };
+}
+
+export async function fetchCruxHistory(rawInput,{fetchImpl=fetch,lookupAll}={}){
+ const input=cruxHistorySchema.parse(rawInput);
+ if(input.cruxHistoryResponse){
+  return parseCruxHistoryResponse(input.cruxHistoryResponse,{originFallback:input.originOnly});
+ }
+
+ const safeTarget=await assertSafePublicUrl(input.url,{lookupAll});
+ const key=input.apiKey||process.env.CRUX_API_KEY||process.env.PSI_API_KEY;
+ if(!key){
+  throw Error('CrUX API key required (set CRUX_API_KEY / PSI_API_KEY / BYOK psi vault or pass cruxHistoryResponse JSON).');
+ }
+ const formFactor=input.strategy==='desktop'?'DESKTOP':'PHONE';
+ const endpoint='https://chromeuxreport.googleapis.com/v1/records:queryHistoryRecord';
+ await assertSafePublicUrl(endpoint,{lookupAll});
+
+ const runQuery=async bodyPayload=>{
+  let res;
+  try{
+   res=await fetchImpl(endpoint,{
+    method:'POST',
+    redirect:'manual',
+    signal:AbortSignal.timeout(input.timeoutMs),
+    headers:{
+     'Content-Type':'application/json',
+     Accept:'application/json',
+     'X-Goog-Api-Key':key,
+     'User-Agent':'ReproleafCrUX/3.0'
+    },
+    body:JSON.stringify(bodyPayload)
+   });
+  }catch(err){
+   throw Error(sanitizeSecretError(err,[key]));
+  }
+  return res;
+ };
+
+ const primaryBody=input.originOnly
+  ?{origin:safeTarget.origin,formFactor}
+  :{url:safeTarget.href,formFactor};
+ let originFallback=input.originOnly;
+ let res=await runQuery(primaryBody);
+ if(res.status===404&&!input.originOnly){
+  originFallback=true;
+  res=await runQuery({origin:safeTarget.origin,formFactor});
+ }
+ if(!res.ok){
+  throw Error(`CrUX History API returned HTTP ${res.status}`);
+ }
+ const payload=await res.json();
+ return parseCruxHistoryResponse(payload,{originFallback});
+}

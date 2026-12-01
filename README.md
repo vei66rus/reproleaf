@@ -49,23 +49,28 @@ Public read-only hosted MCP gateway (no installation required): `https://evolkov
 | Broken outbound link checker | Built-in (`HEAD` + `GET`, rate-limited) | Built-in | Built-in |
 | Auto-generated fix patches (`llms.txt`, `nginx`, `.htaccess`, JSON-LD) | Built-in (`npx reproleaf generate` + `Copy fix`) | Manual export only | Manual export only |
 | JS Rendering & Core Web Vitals (`--render-js` LCP/CLS/JS weight) | Built-in (Playwright + hydration diff) | Chrome headless (Paid) | Built-in |
+| Executive Overview & Daily Rank Tracker (Ahrefs / Semrush UI) | Built-in (Sparklines, Movers, Trajectories, GSC/GA4 overlay) | API integration (Paid) | Paid add-on |
+| Backlinks, Anchors & 404 Link Reclamation | Built-in (Ahrefs/Semrush/GSC CSV + crawl status join) | Paid add-on | Paid add-on |
+| Competitors Keyword & Technical Gap Radar | Built-in (`Missing`/`Untapped`/`Weak`/`Strong` + Radar) | No | Separate Paid Tool |
+| CWV Dashboard & Sitemap Diff + IndexNow Push | Built-in (`CWV & Indexation` + live PSI batch + IndexNow) | Paid API integration | Paid integration |
 | Live SERP Top-10 & AI Overview brief (no proxies) | Chrome MV3 8-Tab Popup & Side Panel (`activeTab`) | Manual export only | Manual / API |
 | Custom CSS/Regex extraction & SimHash near-duplicates | Built-in (`--extract`, `duplicates`) | Paid only | Custom extraction (Paid) |
 | 4-Source Reconciliation (`Crawl x Sitemap x GSC x Logs`) | Built-in (`npx reproleaf reconcile` + Workbench tab) | API integrations (Paid) | Built-in |
 | Visual Site Architecture Graph (Canvas + PNG) | Built-in (`Site Graph` in UI: Radial/Tree/Force + PNG) | Force-directed diagram (Paid) | Built-in |
 | 28-Day CrUX & PSI Field CWV (`LCP`, `INP`, `CLS`, `TTFB`) | Built-in (`--psi`, `crux`, UI Inspector) | Paid API integration | Paid integration |
 | Internal PageRank & link opportunity matching | Built-in (`Architecture` tab + donor hubs) | Post-crawl (Paid only) | Built-in |
-| 24/7 Change Monitor & Instant Alerts | Built-in (`Watch (24/7)`: Webhook, Slack, Telegram) | Paid add-on ($49+/mo tools) | Paid add-on |
-| White-Label Print / PDF Executive Client Report | Built-in (`Client Report` standalone HTML / A4 PDF) | Manual export only | Paid subscription |
+| 24/7 Change Monitor & Instant Alerts | Built-in (`Watch (24/7)`: Webhook, Slack, Discord, Telegram + Digest) | Paid add-on ($49+/mo tools) | Paid add-on |
+| White-Label Print / PDF Executive Client Report | Built-in (`Client Report v2` zero-JS SVG / A4 PDF) | Manual export only | Paid subscription |
+| Local Data-Engine HTTP API | Built-in (`23` local endpoints + cURL generator) | No | Separate API Pricing |
 | GEO: `llms.txt`, AI crawler split & non-JS diff | Built-in (`AI & GEO` tab + Raw HTML vs JS Diff) | Partial custom extraction | Limited |
-| Local MCP Server (Claude / Cursor / Codex) | Built-in (`46+` tools) | No | No |
+| Local MCP Server (Claude / Cursor / Codex) | Built-in (`51` local / `44` restricted / `46` HTTP tools) | No | No |
 | GitHub Actions CI & SARIF export | Built-in | CLI headless (Paid) | No |
-| Offline browser tools & privacy | 100% local / client-side | Desktop local | Desktop local |
+| Offline browser tools & 1-Click Demo Workspace | Built-in (100% local SQLite WAL + sample demo seeder) | Desktop local | Desktop local |
 | Cost | Free (`MIT`) | Free (500 URLs) | ~$259 / year |
 
 ## Version 3.0.0
 
-Introduces the full **Reproleaf Workbench Pro UI** (`AI & GEO`, `Architecture` with donor-hub link opportunities, `Logs & GSC` analyzer, multi-project health trendlines, white-label print/PDF **Executive Client Report**, and built-in **Watch 24/7** SEO & AI/GEO monitoring with Webhook/Slack/Telegram alerts) plus the flat 2-column Ahrefs-style **Chrome MV3 Extension** featuring Google SERP Preview, live CWV, `/llms.txt` + AI bot probe, broken link checker, and streaming Raw HTML vs Rendered DOM diff. See [CHANGELOG.md](CHANGELOG.md) for complete release history.
+Introduces the complete **Reproleaf Workbench Pro UI** (`Overview` with Ahrefs-style project cards and Semrush-style AI/SEO dashboards, `Traffic (GSC & GA4)`, `Rank Tracker`, `Backlinks & 404 Link Reclamation`, `Competitors Keyword/Technical Gap Radar`, `CWV & Indexation` with batch PSI + Sitemap Diff + IndexNow push, `Site Graph`, `AI & GEO`, `Architecture`, `Logs & GSC`, **Watch 24/7** with Webhook/Slack/Discord/Telegram alerts and Markdown Regression Digest, `23`-endpoint **Local Data-Engine API**, 1-click **Interactive Demo Workspace**, and zero-JS vector **Executive Client Report v2** for A4 PDF) plus the flat 2-column Ahrefs-style **Chrome MV3 Extension** featuring Google SERP Preview, live CWV, `/llms.txt` + AI bot probe, broken link checker, and streaming Raw HTML vs Rendered DOM diff. See [CHANGELOG.md](CHANGELOG.md) for complete release history.
 
 ### Local static accessibility audit
 

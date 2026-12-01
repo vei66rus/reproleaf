@@ -10,16 +10,16 @@ Recommended topics for `https://github.com/vei66rus/reproleaf`:
 
 ## Registry Metadata Files
 
-- [server.json](../server.json): Official MCP Registry manifest (`io.github.vei66rus/reproleaf`, version `1.0.0`, npm package `reproleaf`, stdio + remote streamable-http `https://evolkov.tech/mcp/reproleaf`).
+- [server.json](../server.json): Official MCP Registry manifest (`io.github.vei66rus/reproleaf`, version `3.0.0`, npm package `reproleaf`, stdio + remote streamable-http `https://evolkov.tech/mcp/reproleaf`).
 - [glama.json](../glama.json): Glama directory maintainer verification (`vei66rus`).
-- [smithery.yaml](../smithery.yaml): Smithery stdio runner definition (`npx -y reproleaf-mcp`).
+- [smithery.yaml](../smithery.yaml): Smithery stdio runner definition (`node src/mcp.mjs` / `npx -y reproleaf-mcp`).
 
 ## Directory Cards
 
 ### Official MCP Registry / Smithery / Glama / PulseMCP / MCP.so
 
 - **Name:** `reproleaf` (`io.github.vei66rus/reproleaf`)
-- **Tagline:** Deterministic SEO, GEO, `llms.txt`, JSON-LD, SERP Pixel, Internal Linking, and Mobile Web Verification MCP Server (43 local / 39 HTTP public tools).
+- **Tagline:** Local-first technical SEO crawler, AI/GEO (`llms.txt`), Rank Tracker, Backlinks & Competitor Gap, CWV & Sitemap diff, 24/7 Watch, and Client Reports MCP Server (`51` local stdio / `44` restricted stdio / `46` local HTTP tools).
 - **Homepage:** `https://evolkov.tech/tools/reproleaf`
 - **Repository:** `https://github.com/vei66rus/reproleaf`
 - **npm Package:** `reproleaf` (`npx -y reproleaf-mcp`)
@@ -56,7 +56,7 @@ Recommended topics for `https://github.com/vei66rus/reproleaf`:
 - **Markdown entry for `awesome-mcp-servers`:**
 
 ```markdown
-- [reproleaf](https://github.com/vei66rus/reproleaf) - Deterministic technical SEO, AI Search (GEO), `llms.txt` token-budgeting, SERP pixel preview, internal-link cocoon graph, Schema.org JSON-LD, and Playwright mobile UI verification MCP server (`43` local tools + public read-only gateway at `https://evolkov.tech/mcp/reproleaf`).
+- [reproleaf](https://github.com/vei66rus/reproleaf) - Deterministic technical SEO, AI Search (GEO), `llms.txt` token-budgeting, SERP pixel preview, internal-link cocoon graph, Schema.org JSON-LD, and Playwright mobile UI verification MCP server (`51` local stdio / `44` restricted / `46` local HTTP tools + public read-only gateway at `https://evolkov.tech/mcp/reproleaf`).
 ```
 
 - **Markdown entry for `awesome-seo`:**
@@ -67,7 +67,7 @@ Recommended topics for `https://github.com/vei66rus/reproleaf`:
 
 ## Pre-Submission Checklist
 
-1. Publish `reproleaf@1.0.0` to npm so `npx -y reproleaf-mcp` resolves cleanly.
+1. Publish `reproleaf@3.0.0` to npm so `npx -y reproleaf-mcp` resolves cleanly.
 2. Apply GitHub topics listed above to `vei66rus/reproleaf`.
 3. Run `mcp-publisher publish` against `server.json` after npm publication.
 4. Submit `https://github.com/vei66rus/reproleaf` to `smithery.ai`, `glama.ai`, `mcp.so`, and `pulsemcp.com`, then open PRs to `awesome-mcp-servers` and `awesome-seo`.

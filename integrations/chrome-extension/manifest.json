@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Reproleaf — SEO, AI/GEO & JS Diff Inspector",
   "version": "3.0.0",
-  "description": "4-in-1 SEO Side Panel: On-page, SERP Preview, Live CWV, AI/GEO & /llms.txt, JS Diff & Broken Links. Zero tracking, activeTab.",
+  "description": "Free Ahrefs-style SEO Side Panel: Link Donor & PBN Vetter (BUY/AVOID), SERP Bar, CWV, AI/GEO & /llms.txt, JS Diff. Zero tracking, activeTab.",
   "permissions": [
     "activeTab",
     "scripting",

@@ -263,7 +263,7 @@ test('ui-server exposes Studio routes cleanly and uiClientScript compiles cleanl
   assert.equal(rdJson.summary.totalUrls,1);
 
   const staticCatalog=buildStudioApiCatalog(onSrv.origin);
-  assert.equal(staticCatalog.endpoints.length,6);
+  assert.equal(staticCatalog.endpoints.length,35);
  }finally{
   await onSrv.close();
   await rm(tmpOnline,{recursive:true,force:true});

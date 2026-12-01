@@ -14,6 +14,7 @@ export const extCopy={
   tabs:{
    overview:'Обзор',
    analytics:'Аналитика',
+   donor:'Донор / PBN',
    headings:'Заголовки',
    links:'Ссылки',
    images:'Картинки',
@@ -102,7 +103,19 @@ export const extCopy={
   compareMetricScores:'Оценки',
   compareMetricWords:'Слова',
   compareMetricLcp:'LCP (мс)',
-  compareTitle:'Сравнение сохранённых страниц'
+  compareTitle:'Сравнение сохранённых страниц',
+  downloadCardBtn:'Карточка аудита (PNG)',
+  sendWorkbenchBtn:'В Workbench',
+  cardDownloaded:'Карточка аудита сохранена.',
+  workbenchSent:'Данные отправлены в локальный Reproleaf Workbench.',
+  workbenchOffline:'Локальный Workbench не найден на 127.0.0.1:4179. Запустите: npx reproleaf ui',
+  hlToxicBtn:'Подсветить токсичные/платные',
+  copyDonorMdBtn:'Скопировать MD-отчёт донора',
+  copyDonorJsonBtn:'Скопировать Donor JSON',
+  openDeepDonorWebBtn:'RDAP + Wayback на evolkov.tech',
+  serpBarLabel:'Панель действий в выдаче SERP (домен + кнопка)',
+  copiedDonorMd:'Markdown-отчёт по донору скопирован.',
+  copiedDonorJson:'JSON-отчёт донора скопирован.'
  },
  en:{
   badge:'activeTab only',
@@ -119,6 +132,7 @@ export const extCopy={
   tabs:{
    overview:'Overview',
    analytics:'Analytics',
+   donor:'Donor / PBN',
    headings:'Headings',
    links:'Links',
    images:'Images',
@@ -207,7 +221,19 @@ export const extCopy={
   compareMetricScores:'Scores',
   compareMetricWords:'Words',
   compareMetricLcp:'LCP (ms)',
-  compareTitle:'Saved Pages Comparison'
+  compareTitle:'Saved Pages Comparison',
+  downloadCardBtn:'Audit Card (PNG)',
+  sendWorkbenchBtn:'Send to Workbench',
+  cardDownloaded:'Shareable audit card saved.',
+  workbenchSent:'Sent to local Reproleaf Workbench.',
+  workbenchOffline:'Local Workbench not detected on 127.0.0.1:4179. Run: npx reproleaf ui',
+  hlToxicBtn:'Highlight Toxic / Paid',
+  copyDonorMdBtn:'Copy Donor MD Report',
+  copyDonorJsonBtn:'Copy Donor JSON',
+  openDeepDonorWebBtn:'Deep RDAP + Wayback on evolkov.tech',
+  serpBarLabel:'SERP action bar & summary overlay',
+  copiedDonorMd:'Donor Markdown report copied.',
+  copiedDonorJson:'Donor vetting JSON copied.'
  }
 };
 
@@ -533,6 +559,213 @@ export function evaluateTabAudit(snapshot,locale='ru'){
  };
 }
 
+const DONOR_FARM_FOOTPRINTS=[
+ 'write for us','guest post','submit guest post','sponsored post',
+ 'advertise with us','buy backlinks','paid post','link insertion','guest blogging'
+];
+const DONOR_TOXIC_REGEX=/(?:^|[^a-z0-9])(casino|gambling|betting|slots|poker|cbd|vape|payday loan|essay writing|crypto casino|escort|porn|adult)(?:$|[^a-z0-9])/gi;
+const DONOR_TRUST_PATH_RE=/^\/(about|about-us|contact|contact-us|privacy|privacy-policy|terms|editorial|team)\b/i;
+
+export function evaluateDonorVetting(snapshot,locale='en'){
+ const snap=snapshot||{};
+ const isRu=locale==='ru';
+ const pageUrlObj=safeHttpUrl(snap.url);
+ const bareHost=pageUrlObj?pageUrlObj.hostname.replace(/^www\./,'').toLowerCase():'';
+ const title=String(snap.title||'').trim();
+ const robots=String(snap.robots||'').toLowerCase();
+ const wordCount=Number(snap.wordCount||0)||0;
+ const headings=Array.isArray(snap.headings)?snap.headings:[];
+ const links=Array.isArray(snap.links)?snap.links:[];
+ const jsonLdTypes=Array.isArray(snap.jsonLdTypes)?snap.jsonLdTypes:[];
+
+ const extDomains=new Set();
+ const extDofollow=new Set();
+ const extNofollow=new Set();
+ const trustPages=new Set();
+ const navAnchors=[];
+ const outboundTexts=[];
+ const toxicLinks=[];
+ const toxicLinkSet=new Set();
+ let internalOcc=0;
+ let externalOcc=0;
+
+ for(const link of links){
+  const rawHref=String(link?.href||'').trim();
+  if(!rawHref||rawHref.startsWith('#')||/^(?:mailto|tel|javascript|data):/i.test(rawHref))continue;
+  let linkUrl=null;
+  try{
+   linkUrl=pageUrlObj?new URL(rawHref,pageUrlObj.href):new URL(rawHref);
+  }catch{
+   continue;
+  }
+  const host=linkUrl.hostname.replace(/^www\./,'').toLowerCase();
+  const isInt=typeof link?.isInternal==='boolean'
+   ?link.isInternal
+   :Boolean(bareHost&&host&&(host===bareHost||host.endsWith(`.${bareHost}`)));
+  const anchor=String(link?.anchor||'').replace(/\s+/g,' ').trim();
+  const rel=String(link?.rel||'').toLowerCase();
+  const nofollow=Boolean(link?.nofollow||link?.sponsored||link?.ugc||/\b(?:nofollow|sponsored|ugc)\b/.test(rel));
+
+  if(isInt){
+   internalOcc+=1;
+   const pm=linkUrl.pathname.match(DONOR_TRUST_PATH_RE);
+   if(pm)trustPages.add(pm[1].toLowerCase());
+   if(anchor&&navAnchors.length<120)navAnchors.push(anchor);
+  }else if(host){
+   externalOcc+=1;
+   extDomains.add(host);
+   if(nofollow){
+    if(!extDofollow.has(host))extNofollow.add(host);
+   }else{
+    extDofollow.add(host);
+    extNofollow.delete(host);
+   }
+   const rowCorpus=`${host} ${linkUrl.pathname} ${anchor}`;
+   if(outboundTexts.length<160)outboundTexts.push(rowCorpus);
+   DONOR_TOXIC_REGEX.lastIndex=0;
+   if((DONOR_TOXIC_REGEX.test(rowCorpus)||/\bsponsored\b/.test(rel))&&!toxicLinkSet.has(linkUrl.href)&&toxicLinks.length<50){
+    toxicLinkSet.add(linkUrl.href);
+    toxicLinks.push(linkUrl.href);
+   }
+  }
+ }
+
+ let canonMismatch=false;
+ let canonBare='';
+ const canonRaw=String(snap.canonical||'').trim();
+ if(canonRaw&&pageUrlObj){
+  try{
+   canonBare=new URL(canonRaw,pageUrlObj.href).hostname.replace(/^www\./,'').toLowerCase();
+   canonMismatch=Boolean(canonBare&&bareHost&&canonBare!==bareHost);
+  }catch{}
+ }
+
+ const headNavText=`${title} ${headings.slice(0,25).map(h=>h?.text||'').join(' ')} ${navAnchors.join(' ')}`.toLowerCase();
+ const outText=`${outboundTexts.join(' ')} ${headNavText}`.toLowerCase();
+ const farmHits=[];
+ for(const pat of DONOR_FARM_FOOTPRINTS){
+  const re=new RegExp(`(?:^|[^a-z0-9])${pat.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}(?:$|[^a-z0-9])`,'i');
+  if(re.test(headNavText))farmHits.push(pat);
+ }
+ const toxicHitsSet=new Set();
+ DONOR_TOXIC_REGEX.lastIndex=0;
+ for(const m of outText.matchAll(DONOR_TOXIC_REGEX)){
+  if(m[1])toxicHitsSet.add(m[1].toLowerCase());
+ }
+ const toxicHits=[...toxicHitsSet];
+ const hasEntitySchema=jsonLdTypes.some(t=>/^(?:Organization|NewsMediaOrganization|Person|Article|BlogPosting|TechArticle)$/i.test(String(t||'')));
+
+ let score=78;
+ const redFlags=[];
+ const greenFlags=[];
+ const addRed=(code,severity,penalty,ruMsg,enMsg)=>{
+  score-=penalty;
+  redFlags.push({code,severity,penalty,message:isRu?ruMsg:enMsg});
+ };
+ const addGreen=(code,bonus,ruMsg,enMsg)=>{
+  score+=bonus;
+  greenFlags.push({code,bonus,message:isRu?ruMsg:enMsg});
+ };
+
+ if(/\bnoindex\b/i.test(robots)){
+  addRed('DONOR_NOINDEX_TRAP','error',45,'На странице установлен noindex — ссылка не попадёт в индекс.','Page declares noindex — link placements will not be indexed.');
+ }
+ if(canonMismatch){
+  addRed('DONOR_CANONICAL_TRAP','error',30,`Canonical указывает на другой домен (${canonBare}).`,`Canonical points to another domain (${canonBare}).`);
+ }
+ if(toxicHits.length>0){
+  addRed('DONOR_TOXIC_OUTBOUND','error',35,`Обнаружены токсичные/серые тематики (${toxicHits.slice(0,5).join(', ')}).`,`Toxic/grey-hat neighborhood footprints detected: ${toxicHits.slice(0,5).join(', ')}.`);
+ }
+ if(farmHits.length>0){
+  addRed('DONOR_LINK_FARM_FOOTPRINT','warning',22,`Найдены следы продажи гостевых постов (${farmHits.slice(0,4).join(', ')}).`,`Paid guest-post / link-selling footprints found: ${farmHits.slice(0,4).join(', ')}.`);
+ }
+ const extDofollowCount=extDofollow.size;
+ const extNofollowCount=extNofollow.size;
+ if(extDofollowCount>=15){
+  addRed('DONOR_EXCESSIVE_OUTBOUND_DOMAINS','warning',20,`Слишком много внешних dofollow-доменов (${extDofollowCount}) — признак ссылочной фермы.`,`High external dofollow domain count (${extDofollowCount}) dilutes equity like a link farm.`);
+ }
+ if(wordCount<150){
+  addRed('DONOR_THIN_CONTENT','warning',10,`Слабый текстовый контекст (${wordCount} слов).`,`Thin editorial copy (${wordCount} words) weakens contextual link value.`);
+ }
+
+ const trustList=[...trustPages].slice(0,6);
+ if(trustList.length>=2&&hasEntitySchema){
+  addGreen('REAL_EDITORIAL_TRUST',8,`Есть страницы доверия (${trustList.slice(0,4).join(', ')}) и Entity JSON-LD разметка.`,`Trust pages (${trustList.slice(0,4).join(', ')}) and Entity JSON-LD schema found.`);
+ }
+ if(extDofollowCount<=6&&toxicHits.length===0&&farmHits.length===0&&wordCount>=250){
+  addGreen('CLEAN_OUTBOUND_PROFILE',8,`Чистый профиль исходящих ссылок (${extDofollowCount} dofollow доменов) и объёмный текст (${wordCount} слов).`,`Clean outbound profile (${extDofollowCount} dofollow domains) with solid editorial text (${wordCount} words).`);
+ }
+ if(!/\bnoindex\b/i.test(robots)&&!canonMismatch){
+  addGreen('INDEXABLE_CANONICAL_SELF',6,'Страница открыта к индексации без canonical/noindex ловушек.','Page is indexable without canonical/noindex traps.');
+ }
+
+ score=clampScore(score);
+ const hasErr=redFlags.some(f=>f.severity==='error');
+ const verdict=(score<45||hasErr)?'AVOID':(score>=72?'BUY':'CAUTION');
+ const pbnRiskLevel=((toxicHits.length>0&&farmHits.length>0)||score<45)?'HIGH':((score<72||redFlags.length>=2)?'MEDIUM':'LOW');
+ const verdictSummary=verdict==='BUY'
+  ?(isRu?`Подходящий донор (${score}/100, риск PBN: ${pbnRiskLevel}): чистые исходящие и трастовые сигналы.`:`Safe editorial donor candidate (${score}/100, ${pbnRiskLevel} PBN risk): clean outbound links and trustworthy structure.`)
+  :(verdict==='AVOID'
+   ?(isRu?`Не покупать ссылку (${score}/100, риск PBN: ${pbnRiskLevel}): найдены критические красные флаги.`:`Do NOT buy links here (${score}/100, ${pbnRiskLevel} PBN risk): critical spam/trap signals found.`)
+   :(isRu?`Требуется ручная проверка (${score}/100, риск PBN: ${pbnRiskLevel}): проверьте RDAP и историю дропа.`:`Proceed with manual check (${score}/100, ${pbnRiskLevel} PBN risk): verify RDAP age and Wayback archive.`));
+
+ const outboundRatio=(internalOcc+externalOcc)>0?Number((externalOcc/(internalOcc+externalOcc)).toFixed(2)):0;
+ const hostLabel=bareHost||'domain';
+ const buyerChecklist=isRu
+  ?[
+   `Проверьте индексацию свежих статей через site:${hostLabel}.`,
+   'Проверьте возраст RDAP и историю дропов Wayback CDX на evolkov.tech/tools/reproleaf.',
+   'Закрепите вечное размещение без sponsored/noindex в основном теле статьи.'
+  ]
+  :[
+   `Verify recent live posts in Google via site:${hostLabel}.`,
+   'Check RDAP age & Wayback CDX drop gaps on evolkov.tech/tools/reproleaf.',
+   'Ensure permanent contextual dofollow placement inside the main article body.'
+  ];
+
+ return {
+  verdict,
+  score,
+  pbnRiskLevel,
+  verdictSummary,
+  externalDomainsCount:extDomains.size,
+  externalDofollowDomains:extDofollowCount,
+  externalNofollowDomains:extNofollowCount,
+  outboundRatio,
+  trustPages:trustList,
+  toxicLinks,
+  redFlags,
+  greenFlags,
+  buyerChecklist
+ };
+}
+
+export function formatDonorReportMarkdown(snapshot,donor,locale='en'){
+ const isRu=locale==='ru';
+ const d=donor||evaluateDonorVetting(snapshot,locale);
+ const lines=[
+  `# ${isRu?'Проверка донора Reproleaf':'Reproleaf Link Donor Report'}: ${snapshot?.url||'-'}`,
+  `- Verdict: ${d.verdict} (${d.score}/100, PBN Risk: ${d.pbnRiskLevel})`,
+  `- External Dofollow Domains: ${d.externalDofollowDomains} (${d.externalNofollowDomains} nofollow)`,
+  `- Outbound Share: ${Math.round((d.outboundRatio||0)*100)}%`,
+  `- Trust Pages: ${(d.trustPages||[]).join(', ')||'(none)'}`,
+  '',
+  isRu?'## Красные флаги':'## Red Flags'
+ ];
+ if((d.redFlags||[]).length===0){
+  lines.push(isRu?'- Нет критических красных флагов':'- None detected');
+ }else{
+  for(const rf of d.redFlags)lines.push(`- [${rf.code} -${rf.penalty}] ${rf.message}`);
+ }
+ lines.push('',isRu?'## Сигналы траста':'## Green Signals');
+ if((d.greenFlags||[]).length===0){
+  lines.push(isRu?'- Не обнаружены':'- None confirmed');
+ }else{
+  for(const gf of d.greenFlags)lines.push(`- [${gf.code} +${gf.bonus}] ${gf.message}`);
+ }
+ return lines.join('\n');
+}
+
 export function buildDetailedInspection(snapshot,locale='en'){
  const snap=snapshot||{};
  const evaluation=evaluateTabAudit(snap,locale);
@@ -823,6 +1056,7 @@ export function buildDetailedInspection(snapshot,locale='en'){
   }
  };
  model.analytics=computePageAnalytics(snap,model);
+ model.donor=evaluateDonorVetting(snap,locale);
  return model;
 }
 
@@ -1199,6 +1433,8 @@ export function buildSavedUrlEntry(snapshot,model){
   wordCount:Number(model?.overview?.wordCount??snapshot?.wordCount??0)||0,
   geoScore:Number(model?.geo?.readyScore??0)||0,
   overallScore:Number(model?.analytics?.overallScore??0)||0,
+  donorVerdict:String(model?.donor?.verdict||'CAUTION'),
+  donorScore:Number(model?.donor?.score??0)||0,
   lcpMs:model?.overview?.cwv?.lcpMs??null,
   totalTransferKb:Number(model?.analytics?.resourceSummary?.totalTransferKb??0)||0,
   issueCount:Array.isArray(model?.overview?.evaluation?.findings)?model.overview.evaluation.findings.length:0,
@@ -1589,4 +1825,231 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
 <table><thead><tr><th>Timestamp</th><th>Overall</th><th>AI/GEO</th><th>LCP (ms)</th><th>Findings</th></tr></thead><tbody>${historyRows}</tbody></table>
 </body>
 </html>\n`;
+}
+
+function truncText(value,maxLen=64){
+ const clean=String(value??'').replace(/\s+/g,' ').trim();
+ if(clean.length<=maxLen)return clean;
+ return `${clean.slice(0,Math.max(1,maxLen-1))}...`;
+}
+
+function scoreFillColor(score){
+ const n=Number(score||0);
+ if(n>=80)return '#157347';
+ if(n>=60)return '#014cd9';
+ if(n>=40)return '#b45309';
+ return '#b91c1c';
+}
+
+export function buildShareableAuditCardSvg(snapshot,model,locale='en'){
+ const isRu=locale==='ru';
+ const resolvedModel=model||buildDetailedInspection(snapshot||{},isRu?'ru':'en');
+ const ov=resolvedModel.overview||{};
+ const an=resolvedModel.analytics||computePageAnalytics(snapshot||{},resolvedModel);
+ const sc=an.scores||{};
+ const cwv=ov.cwv||{};
+ const geo=resolvedModel.geo||{};
+ const findings=Array.isArray(ov.evaluation?.findings)?ov.evaluation.findings:[];
+ const dateIso=new Date().toISOString().slice(0,10);
+
+ let displayUrl=String(ov.url||snapshot?.url||'https://example.com');
+ try{
+  const parsed=new URL(displayUrl);
+  const pathPart=parsed.pathname&&parsed.pathname!=='/'?parsed.pathname:'';
+  displayUrl=`${parsed.hostname}${pathPart}`;
+ }catch{}
+ displayUrl=truncText(displayUrl,58);
+
+ const overallScore=clampScore(an.overallScore??0);
+ const geoScore=clampScore(sc.aiGeo??geo.readyScore??0);
+ const grade=truncText(an.grade||'C',2);
+ const overallColor=scoreFillColor(overallScore);
+ const geoColor=scoreFillColor(geoScore);
+
+ const llms=geo.llmsProbe;
+ let llmsLabel=isRu?'Не проверен (/llms.txt)':'Not probed';
+ let llmsColor='#6b7280';
+ if(llms&&typeof llms==='object'){
+  if(llms.valid){
+   llmsLabel=`Valid (${Number(llms.linkCount||0)} links)`;
+   llmsColor='#157347';
+  }else if(llms.soft404){
+   llmsLabel='Soft-404 (HTML)';
+   llmsColor='#b91c1c';
+  }else if(llms.present){
+   llmsLabel='Incomplete';
+   llmsColor='#b45309';
+  }else{
+   llmsLabel='Missing (404)';
+   llmsColor='#b91c1c';
+  }
+ }
+
+ const robots=geo.robotsProbe;
+ let botsLabel=isRu?'Не проверено':'Not probed';
+ let botsColor='#6b7280';
+ if(robots&&robots.present){
+  const allowed=Number(robots.searchAllowedCount||0);
+  const total=Array.isArray(robots.bots)?robots.bots.filter(b=>b.role==='search').length:5;
+  botsLabel=`${allowed}/${total} Allowed`;
+  botsColor=robots.searchBlockedCount>0?'#b45309':'#157347';
+ }
+
+ const techDiff=resolvedModel.techDiff;
+ let jsLabel=isRu?`Слов: ${Number(ov.wordCount||0)} · H1: ${Number(resolvedModel.headings?.counts?.h1||0)}`:`Words: ${Number(ov.wordCount||0)} · H1: ${Number(resolvedModel.headings?.counts?.h1||0)}`;
+ let jsColor='#111827';
+ if(techDiff&&techDiff.ok&&techDiff.diff){
+  const hiddenPct=Number(techDiff.diff.hiddenWithoutJsPct||0);
+  jsLabel=`Hidden w/o JS: ${hiddenPct}%`;
+  jsColor=hiddenPct>=30?'#b91c1c':(hiddenPct>=15?'#b45309':'#157347');
+ }
+
+ const axes=[
+  [isRu?'Метаданные':'Metadata',clampScore(sc.metadata??0)],
+  [isRu?'Структура':'Structure',clampScore(sc.structure??0)],
+  [isRu?'Скорость':'Performance',clampScore(sc.performance??0)],
+  [isRu?'Ссылки и медиа':'Links & Media',clampScore(sc.linksMedia??0)],
+  [isRu?'Schema и соцсети':'Schema & Social',clampScore(sc.schemaSocial??0)],
+  ['AI / GEO',geoScore]
+ ];
+
+ const barsSvg=axes.map(([label,val],idx)=>{
+  const y=154+idx*27;
+  const fillW=Math.max(4,Math.round((390*val)/100));
+  const color=scoreFillColor(val);
+  return `<text x="538" y="${y+10}" font-size="12.5" font-weight="600" fill="#374151">${escapeHtml(label)}</text>`
+   +`<rect x="682" y="${y}" width="390" height="12" rx="6" fill="#ebedf0"/>`
+   +`<rect x="682" y="${y}" width="${fillW}" height="12" rx="6" fill="${color}"/>`
+   +`<text x="1124" y="${y+10}" text-anchor="end" font-size="12.5" font-weight="700" fill="${color}">${escapeHtml(val)}</text>`;
+ }).join('');
+
+ const lcpText=cwv.lcpMs!==null&&cwv.lcpMs!==undefined?`${Math.round(Number(cwv.lcpMs))} ms`:'-';
+ const clsText=cwv.cls!==null&&cwv.cls!==undefined?String(cwv.cls):'-';
+ const idxText=ov.indexability==='indexable'?'Indexable':'Noindex';
+ const idxColor=ov.indexability==='indexable'?'#157347':'#b91c1c';
+
+ let findingsSvg='';
+ if(findings.length===0){
+  const emptyText=truncText(extCopy[locale]?.okEmpty||'No critical SEO or AI-visibility issues detected.',96);
+  findingsSvg=`<rect x="76" y="472" width="1048" height="44" rx="8" fill="#ecfdf3" stroke="#bbf7d0"/>`
+   +`<text x="94" y="499" font-size="13.5" font-weight="600" fill="#157347">${escapeHtml(emptyText)}</text>`;
+ }else{
+  findingsSvg=findings.slice(0,3).map((f,idx)=>{
+   const y=476+idx*26;
+   const sev=String(f?.severity||'info').toUpperCase();
+   const sevBg=sev==='ERROR'?'#fef2f2':(sev==='WARNING'?'#fffbeb':'#eff6ff');
+   const sevColor=sev==='ERROR'?'#b91c1c':(sev==='WARNING'?'#b45309':'#014cd9');
+   const code=truncText(f?.code||'finding',34);
+   const msg=truncText(f?.message||'',86);
+   return `<rect x="76" y="${y-14}" width="64" height="20" rx="4" fill="${sevBg}"/>`
+    +`<text x="108" y="${y}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${sevColor}">${escapeHtml(sev)}</text>`
+    +`<text x="152" y="${y}" font-size="12" font-weight="700" fill="#111827">${escapeHtml(code)}</text>`
+    +`<text x="390" y="${y}" font-size="12" fill="#4b5563">${escapeHtml(msg)}</text>`;
+  }).join('');
+ }
+
+ const headingTitle=isRu?'Карта аудита: SEO и AI/GEO':'Technical SEO & AI/GEO Scorecard';
+ const axesTitle=isRu?'Оценка по 6 осям здоровья страницы':'6-Axis Page Health Breakdown';
+ const findingsTitle=isRu?`Ключевые замечания (${findings.length})`:`Top Priority Findings (${findings.length})`;
+ const footerText=isRu?'Проверено в Reproleaf — бесплатный инспектор SEO и AI/GEO':'Audited with Reproleaf — Free Technical SEO & AI/GEO Inspector';
+ const donorObj=resolvedModel.donor||{verdict:'CAUTION',score:0};
+ const dVerdict=String(donorObj.verdict||'CAUTION').toUpperCase();
+ const dScore=clampScore(donorObj.score??0);
+ const dBg=dVerdict==='BUY'?'#dcfce7':(dVerdict==='AVOID'?'#fee2e2':'#fef3c7');
+ const dColor=dVerdict==='BUY'?'#157347':(dVerdict==='AVOID'?'#b91c1c':'#b45309');
+
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">`
+  +`<g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif">`
+  +`<rect width="1200" height="630" fill="#f4f6f9"/>`
+  +`<rect x="28" y="24" width="1144" height="582" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>`
+  +`<rect x="56" y="44" width="112" height="30" rx="6" fill="#014cd9"/>`
+  +`<text x="112" y="64" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff" letter-spacing="0.8">REPROLEAF</text>`
+  +`<text x="182" y="64" font-size="16" font-weight="700" fill="#111827">${escapeHtml(headingTitle)}</text>`
+  +`<rect x="492" y="46" width="166" height="26" rx="6" fill="${dBg}"/>`
+  +`<text x="575" y="63" text-anchor="middle" font-size="11.5" font-weight="700" fill="${dColor}">DONOR: ${escapeHtml(dVerdict)} (${escapeHtml(dScore)})</text>`
+  +`<text x="1144" y="56" text-anchor="end" font-size="13" font-weight="600" fill="#014cd9">${escapeHtml(displayUrl)}</text>`
+  +`<text x="1144" y="75" text-anchor="end" font-size="11.5" fill="#6b7280">${escapeHtml(dateIso)}</text>`
+  +`<line x1="56" y1="96" x2="1144" y2="96" stroke="#ebedf0"/>`
+  +`<rect x="56" y="114" width="440" height="214" rx="10" fill="#f8fafc" stroke="#e5e7eb"/>`
+  +`<text x="80" y="138" font-size="12" font-weight="700" fill="#6b7280">${escapeHtml(isRu?'ОБЩИЙ БАЛЛ SEO':'OVERALL SEO SCORE')}</text>`
+  +`<text x="80" y="186" font-size="44" font-weight="800" fill="${overallColor}">${escapeHtml(overallScore)}</text>`
+  +`<text x="166" y="186" font-size="16" font-weight="600" fill="#6b7280">/100</text>`
+  +`<rect x="214" y="148" width="46" height="36" rx="8" fill="${overallColor}"/>`
+  +`<text x="237" y="172" text-anchor="middle" font-size="18" font-weight="800" fill="#ffffff">${escapeHtml(grade)}</text>`
+  +`<line x1="282" y1="128" x2="282" y2="202" stroke="#e5e7eb"/>`
+  +`<text x="304" y="138" font-size="12" font-weight="700" fill="#6b7280">AI / GEO SCORE</text>`
+  +`<text x="304" y="186" font-size="44" font-weight="800" fill="${geoColor}">${escapeHtml(geoScore)}</text>`
+  +`<text x="392" y="186" font-size="16" font-weight="600" fill="#6b7280">/100</text>`
+  +`<line x1="76" y1="220" x2="476" y2="220" stroke="#e5e7eb"/>`
+  +`<text x="80" y="248" font-size="11" font-weight="600" fill="#6b7280">INDEXABILITY</text>`
+  +`<text x="80" y="272" font-size="15" font-weight="700" fill="${idxColor}">${escapeHtml(idxText)}</text>`
+  +`<text x="188" y="248" font-size="11" font-weight="600" fill="#6b7280">LCP</text>`
+  +`<text x="188" y="272" font-size="15" font-weight="700" fill="#111827">${escapeHtml(lcpText)}</text>`
+  +`<text x="292" y="248" font-size="11" font-weight="600" fill="#6b7280">CLS</text>`
+  +`<text x="292" y="272" font-size="15" font-weight="700" fill="#111827">${escapeHtml(clsText)}</text>`
+  +`<text x="390" y="248" font-size="11" font-weight="600" fill="#6b7280">${escapeHtml(isRu?'ЗАМЕЧАНИЯ':'FINDINGS')}</text>`
+  +`<text x="390" y="272" font-size="15" font-weight="700" fill="#111827">${escapeHtml(findings.length)}</text>`
+  +`<rect x="516" y="114" width="628" height="214" rx="10" fill="#ffffff" stroke="#e5e7eb"/>`
+  +`<text x="538" y="138" font-size="12.5" font-weight="700" fill="#111827">${escapeHtml(axesTitle)}</text>`
+  +barsSvg
+  +`<rect x="56" y="344" width="1088" height="64" rx="10" fill="#f8fafc" stroke="#e5e7eb"/>`
+  +`<text x="80" y="368" font-size="11" font-weight="700" fill="#6b7280">/llms.txt STATUS</text>`
+  +`<text x="80" y="392" font-size="15" font-weight="700" fill="${llmsColor}">${escapeHtml(llmsLabel)}</text>`
+  +`<line x1="420" y1="356" x2="420" y2="396" stroke="#e5e7eb"/>`
+  +`<text x="444" y="368" font-size="11" font-weight="700" fill="#6b7280">AI SEARCH BOTS</text>`
+  +`<text x="444" y="392" font-size="15" font-weight="700" fill="${botsColor}">${escapeHtml(botsLabel)}</text>`
+  +`<line x1="780" y1="356" x2="780" y2="396" stroke="#e5e7eb"/>`
+  +`<text x="804" y="368" font-size="11" font-weight="700" fill="#6b7280">${escapeHtml(techDiff&&techDiff.ok?'JS HYDRATION':'CONTENT STRUCTURE')}</text>`
+  +`<text x="804" y="392" font-size="15" font-weight="700" fill="${jsColor}">${escapeHtml(jsLabel)}</text>`
+  +`<rect x="56" y="424" width="1088" height="128" rx="10" fill="#ffffff" stroke="#e5e7eb"/>`
+  +`<text x="76" y="448" font-size="12.5" font-weight="700" fill="#111827">${escapeHtml(findingsTitle)}</text>`
+  +findingsSvg
+  +`<text x="56" y="582" font-size="12" fill="#6b7280">${escapeHtml(footerText)}</text>`
+  +`<text x="1144" y="582" text-anchor="end" font-size="12" font-weight="700" fill="#014cd9">evolkov.tech/tools/reproleaf</text>`
+  +`</g>`
+  +`</svg>\n`;
+}
+
+export function buildWorkbenchHandoffPayload(snapshot,model){
+ const verifiedPage=safeHttpUrl(snapshot?.url||model?.overview?.url)?.href||'';
+ const rawResults=Array.isArray(model?.serp?.brief?.results)?model.serp.brief.results:[];
+ if(snapshot?.serp?.isSerp&&rawResults.length>0){
+  const seen=new Set();
+  const cleanResults=[];
+  for(const item of rawResults){
+   const valid=safeHttpUrl(item?.url);
+   if(!valid||seen.has(valid.href))continue;
+   seen.add(valid.href);
+   cleanResults.push({
+    position:Number.isFinite(Number(item?.position))?Math.max(1,Math.round(Number(item.position))):cleanResults.length+1,
+    url:valid.href,
+    title:truncText(item?.title||valid.hostname,300),
+    domain:valid.hostname.replace(/^www\./,'')
+   });
+   if(cleanResults.length>=10)break;
+  }
+  if(cleanResults.length>0){
+   return {
+    mode:'serp',
+    url:verifiedPage||cleanResults[0].url,
+    title:truncText(snapshot?.title||model?.serp?.brief?.query||'SERP Capture',300),
+    query:truncText(model?.serp?.brief?.query||snapshot?.serp?.query||'',200),
+    urls:cleanResults.map(r=>r.url),
+    results:cleanResults
+   };
+  }
+ }
+ return {
+  mode:'page',
+  url:verifiedPage,
+  title:truncText(snapshot?.title||model?.overview?.title||verifiedPage,300),
+  query:'',
+  urls:verifiedPage?[verifiedPage]:[],
+  results:[],
+  overallScore:clampScore(model?.analytics?.overallScore??0),
+  geoScore:clampScore(model?.geo?.readyScore??0),
+  donorVerdict:String(model?.donor?.verdict||'CAUTION'),
+  donorScore:clampScore(model?.donor?.score??0),
+  findingsCount:Array.isArray(model?.overview?.evaluation?.findings)?model.overview.evaluation.findings.length:0
+ };
 }

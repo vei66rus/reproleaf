@@ -10,7 +10,7 @@
     "reproleaf": "./src/cli.mjs",
     "reproleaf-mcp": "./src/mcp.mjs"
   },
-  "description": "Local-first technical SEO crawler, AI/GEO auditor, 24/7 watch monitor, Chrome MV3 extension, client reports, and MCP server.",
+  "description": "Local-first technical SEO crawler, AI/GEO auditor, Rank Tracker, Backlinks & Competitor Gap explorer, CWV & Sitemap diff, 24/7 watch monitor, Chrome MV3 extension, client reports, and MCP server.",
   "keywords": [
     "seo",
     "geo",
@@ -22,6 +22,13 @@
     "core-web-vitals",
     "seo-crawler",
     "seo-monitoring",
+    "rank-tracker",
+    "backlinks",
+    "competitor-analysis",
+    "sitemap",
+    "indexnow",
+    "gsc",
+    "ga4",
     "json-ld",
     "robots-txt",
     "ai-search",

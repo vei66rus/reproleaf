@@ -125,7 +125,7 @@ export async function assertSafePublicUrl(rawUrl,{lookupAll=hostname=>lookup(hos
  return parsed;
 }
 
-async function readStreamWithLimit(response,maxBytes){
+export async function readStreamWithLimit(response,maxBytes){
  if(!response.body){
   return Buffer.alloc(0);
  }

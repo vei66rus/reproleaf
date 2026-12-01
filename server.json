@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
   "name": "io.github.vei66rus/reproleaf",
-  "description": "Local-first technical SEO crawler, AI/GEO auditor, 24/7 watch monitor, client reports, and MCP server.",
+  "description": "Local-first technical SEO crawler, AI/GEO auditor, Rank Tracker, Backlinks & Competitor Gap explorer, CWV & Sitemap diff, 24/7 watch alerts, client reports, and MCP server.",
   "repository": {
     "url": "https://github.com/vei66rus/reproleaf",
     "source": "github"

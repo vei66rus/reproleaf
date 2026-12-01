@@ -7,7 +7,9 @@ import {
  buildDetailedInspection,
  buildLocalSearchUrl,
  buildSavedUrlEntry,
+ buildShareableAuditCardSvg,
  buildStandaloneAuditHtml,
+ buildWorkbenchHandoffPayload,
  computeHistoryDelta,
  exportImagesCsv,
  exportLinksCsv,
@@ -15,6 +17,7 @@ import {
  exportSerpResultsCsv,
  extCopy,
  formatAiEditorPrompt,
+ formatDonorReportMarkdown,
  formatHeadingsOutline,
  parseHighlightPatterns,
  resolveWebPanelUrl
@@ -32,10 +35,11 @@ const SESSION_SNAPSHOT_KEY='reproleafLastSnapshot';
 const SAVED_URLS_KEY='reproleafSavedUrls';
 const SEARCH_TOOLS_KEY='reproleafSearchTools';
 const AUDIT_HISTORY_KEY='reproleafAuditHistory';
-const INSPECT_TABS=['overview','analytics','headings','links','images','schema','social','geo','serp'];
+const INSPECT_TABS=['overview','analytics','donor','headings','links','images','schema','social','geo','serp'];
 const WORKFLOW_TABS=['saved','searchTools'];
 const DEFAULT_SEARCH_TOOLS={
  positionNumbers:true,
+ showSerpBar:true,
  highlightEnabled:true,
  highlightText:'',
  query:'',
@@ -224,6 +228,106 @@ export function initInspectorUi({mode='popup'}={}){
   setStatus(extCopy[locale].reportDownloaded);
  }
 
+ function triggerBlobDownload(blob,filename){
+  const blobUrl=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=blobUrl;
+  a.download=filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(blobUrl),1000);
+ }
+
+ function downloadShareableCard(){
+  if(!activeSnapshot||!model)return;
+  const urlKey=model.overview?.url||activeSnapshot.url||'';
+  const hostSlug=(()=>{
+   try{return new URL(urlKey).hostname.replace(/[^a-z0-9.-]/gi,'_');}catch{return 'page';}
+  })();
+  const dateIso=new Date().toISOString().slice(0,10);
+  const svg=buildShareableAuditCardSvg(activeSnapshot,model,locale);
+  const svgBlob=new Blob([svg],{type:'image/svg+xml;charset=utf-8'});
+  const svgUrl=URL.createObjectURL(svgBlob);
+  const img=new Image();
+  img.onload=()=>{
+   try{
+    const canvas=document.createElement('canvas');
+    canvas.width=1200;
+    canvas.height=630;
+    const ctx=canvas.getContext('2d');
+    if(!ctx){
+     triggerBlobDownload(svgBlob,`reproleaf-card-${hostSlug}-${dateIso}.svg`);
+     setStatus(extCopy[locale].cardDownloaded);
+     return;
+    }
+    ctx.drawImage(img,0,0,1200,630);
+    canvas.toBlob(pngBlob=>{
+     if(pngBlob){
+      triggerBlobDownload(pngBlob,`reproleaf-card-${hostSlug}-${dateIso}.png`);
+     }else{
+      triggerBlobDownload(svgBlob,`reproleaf-card-${hostSlug}-${dateIso}.svg`);
+     }
+     setStatus(extCopy[locale].cardDownloaded);
+    },'image/png');
+   }catch{
+    triggerBlobDownload(svgBlob,`reproleaf-card-${hostSlug}-${dateIso}.svg`);
+    setStatus(extCopy[locale].cardDownloaded);
+   }finally{
+    URL.revokeObjectURL(svgUrl);
+   }
+  };
+  img.onerror=()=>{
+   URL.revokeObjectURL(svgUrl);
+   triggerBlobDownload(svgBlob,`reproleaf-card-${hostSlug}-${dateIso}.svg`);
+   setStatus(extCopy[locale].cardDownloaded);
+  };
+  img.src=svgUrl;
+ }
+
+ async function sendToLocalWorkbench(){
+  const t=extCopy[locale];
+  if(!activeSnapshot||!model)return;
+  const payload=buildWorkbenchHandoffPayload(activeSnapshot,model);
+  if(!payload.url){
+   setStatus(t.readFail);
+   return;
+  }
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),2500);
+  try{
+   const res=await fetch('http://127.0.0.1:4179/api/bridge/handoff',{
+    method:'POST',
+    headers:{
+     'Content-Type':'application/json',
+     'X-Reproleaf-UI':'1'
+    },
+    body:JSON.stringify(payload),
+    signal:controller.signal
+   });
+   if(!res.ok){
+    setStatus(t.workbenchOffline);
+    return;
+   }
+   const data=await res.json();
+   const target=String(data?.workbenchUrl||'');
+   if(data?.ok!==true||!/^http:\/\/127\.0\.0\.1:\d+\/\?handoff=[a-f0-9]{32}$/.test(target)){
+    setStatus(t.workbenchOffline);
+    return;
+   }
+   if(globalThis.chrome?.tabs?.create){
+    await chrome.tabs.create({url:target});
+   }else{
+    window.open(target,'_blank','noopener');
+   }
+   setStatus(t.workbenchSent);
+  }catch{
+   setStatus(t.workbenchOffline);
+  }finally{
+   clearTimeout(timer);
+  }
+ }
+
  async function loadLocalState(){
   try{
    if(globalThis.chrome?.storage?.local){
@@ -262,6 +366,7 @@ export function initInspectorUi({mode='popup'}={}){
    const payload={
     clear:Boolean(clear),
     showPositions:Boolean(searchToolsState.positionNumbers),
+    showSerpBar:searchToolsState.showSerpBar!==false,
     highlightEnabled:Boolean(searchToolsState.highlightEnabled),
     highlightPatterns:parseHighlightPatterns(searchToolsState.highlightText)
    };
@@ -427,6 +532,7 @@ export function initInspectorUi({mode='popup'}={}){
   if(!model)return null;
   if(tabId==='overview')return model.overview.evaluation.findings.length;
   if(tabId==='analytics')return model.analytics?.overallScore??null;
+  if(tabId==='donor')return model.donor?.verdict||null;
   if(tabId==='headings')return model.headings.total;
   if(tabId==='links')return model.links.total;
   if(tabId==='images')return model.images.total;
@@ -568,6 +674,22 @@ export function initInspectorUi({mode='popup'}={}){
     ]));
    }
   }
+  const dn=model.donor;
+  if(dn){
+   const dTone=dn.verdict==='BUY'?'ok':(dn.verdict==='AVOID'?'err':'warn');
+   body.appendChild(el('section',{className:'rl-card'},[
+    el('div',{className:'rl-card-head'},[
+     el('h2',{className:'rl-card-title'},extCopy[locale].tabs.donor),
+     pill(`${dn.verdict} · ${dn.score}/100 (PBN: ${dn.pbnRiskLevel})`,dTone)
+    ]),
+    el('p',{className:'rl-muted',style:'margin:0 0 8px'},dn.verdictSummary),
+    el('div',{className:'rl-actions'},[
+     el('button',{type:'button',className:'rl-btn rl-btn-sm rl-btn-primary',id:'ov-open-donor'},extCopy[locale].tabs.donor),
+     el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'ov-hl-toxic'},extCopy[locale].hlToxicBtn)
+    ])
+   ]));
+  }
+
   body.appendChild(el('section',{className:'rl-card'},[
    el('div',{className:'rl-card-head'},[
     el('h2',{className:'rl-card-title'},`Findings (${evalRes.findings.length})`),
@@ -595,7 +717,9 @@ export function initInspectorUi({mode='popup'}={}){
 
   body.appendChild(el('div',{className:'rl-toolbar'},[
    el('div',{className:'rl-actions'},[
-    el('button',{type:'button',className:'rl-btn rl-btn-sm rl-btn-primary',id:'an-download-html'},t.downloadHtmlBtn),
+    el('button',{type:'button',className:'rl-btn rl-btn-sm rl-btn-primary',id:'an-download-card'},t.downloadCardBtn),
+    el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'an-download-html'},t.downloadHtmlBtn),
+    el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'an-send-workbench'},t.sendWorkbenchBtn),
     el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'an-clear-history',disabled:urlHistory.length===0},`${t.clearHistoryBtn}${urlHistory.length>0?` (${urlHistory.length})`:''}`)
    ])
   ]));
@@ -688,6 +812,105 @@ export function initInspectorUi({mode='popup'}={}){
     ]))
    ]));
   }
+ }
+
+ function donorScoreRingSvg(score,verdict,colorHex){
+  const s=Math.max(0,Math.min(100,Math.round(Number(score)||0)));
+  const r=34;
+  const circ=2*Math.PI*r;
+  const offset=(circ*(1-s/100)).toFixed(2);
+  const svgEl=(tag,attrs,text)=>{
+   const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
+   for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));
+   if(text!==undefined)node.textContent=String(text);
+   return node;
+  };
+  const svg=svgEl('svg',{width:84,height:84,viewBox:'0 0 84 84',role:'img','aria-label':`${s}/100 ${verdict}`});
+  svg.append(
+   svgEl('circle',{cx:42,cy:42,r,fill:'none',stroke:'#ebedf0','stroke-width':7}),
+   svgEl('circle',{cx:42,cy:42,r,fill:'none',stroke:colorHex,'stroke-width':7,'stroke-linecap':'round','stroke-dasharray':circ.toFixed(2),'stroke-dashoffset':offset,transform:'rotate(-90 42 42)'}),
+   svgEl('text',{x:42,y:40,'text-anchor':'middle','font-size':20,'font-weight':700,fill:'#111827'},s),
+   svgEl('text',{x:42,y:56,'text-anchor':'middle','font-size':10,'font-weight':700,fill:colorHex},verdict)
+  );
+  return svg;
+ }
+
+ function renderDonor(body){
+  const t=extCopy[locale];
+  const d=model.donor;
+  if(!d){
+   body.appendChild(el('div',{className:'rl-empty'},t.sidePanelEmpty));
+   return;
+  }
+  const vClass=d.verdict==='BUY'?'is-buy':(d.verdict==='AVOID'?'is-avoid':'is-caution');
+  const vTone=d.verdict==='BUY'?'ok':(d.verdict==='AVOID'?'err':'warn');
+  const vColor=d.verdict==='BUY'?'#157347':(d.verdict==='AVOID'?'#b91c1c':'#b45309');
+
+  body.appendChild(el('div',{className:`rl-donor-banner ${vClass}`},[
+   el('div',{className:'rl-donor-ring'},[donorScoreRingSvg(d.score,d.verdict,vColor)]),
+   el('div',null,[
+    el('div',{className:'rl-kv-meta',style:'margin-bottom:5px'},[
+     pill(d.verdict,vTone),
+     pill(`PBN Risk: ${d.pbnRiskLevel}`,vTone),
+     pill(`${d.externalDofollowDomains} dofollow`,'info')
+    ]),
+    el('div',{style:'font-size:12.5px;font-weight:600;color:#111'},d.verdictSummary)
+   ])
+  ]));
+
+  body.appendChild(el('div',{className:'rl-kpis'},[
+   el('div',{className:'rl-kpi'},[el('div',{className:'rl-kpi-val'},d.externalDofollowDomains),el('div',{className:'rl-kpi-lbl'},`${d.externalNofollowDomains} nofollow`)]),
+   el('div',{className:'rl-kpi'},[el('div',{className:'rl-kpi-val'},`${Math.round((d.outboundRatio||0)*100)}%`),el('div',{className:'rl-kpi-lbl'},'Outbound Share')]),
+   el('div',{className:'rl-kpi'},[el('div',{className:'rl-kpi-val'},(d.trustPages||[]).length),el('div',{className:'rl-kpi-lbl'},'Trust Pages')]),
+   el('div',{className:'rl-kpi'},[el('div',{className:'rl-kpi-val'},model.overview?.wordCount??0),el('div',{className:'rl-kpi-lbl'},t.mWords)])
+  ]));
+
+  const deepUrl=locale==='ru'?'https://evolkov.tech/tools/reproleaf/#url-check':'https://evolkov.tech/en/tools/reproleaf/#url-check';
+  body.appendChild(el('div',{className:'rl-toolbar'},[
+   el('div',{className:'rl-actions'},[
+    el('button',{type:'button',className:`rl-btn rl-btn-sm rl-btn-primary${activeHighlight==='toxic-outbound'?' active':''}`,id:'dn-hl-toxic'},t.hlToxicBtn),
+    el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'dn-hl-clear'},locale==='ru'?'Снять':'Clear'),
+    el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'dn-copy-md'},t.copyDonorMdBtn),
+    el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'dn-copy-json'},t.copyDonorJsonBtn),
+    el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'dn-send-workbench'},t.sendWorkbenchBtn),
+    makeExtLink(deepUrl,t.openDeepDonorWebBtn)
+   ])
+  ]));
+
+  body.appendChild(el('div',{className:'rl-donor-flags-grid'},[
+   el('section',{className:'rl-card'},[
+    el('div',{className:'rl-card-head'},[
+     el('h2',{className:'rl-card-title'},locale==='ru'?`Красные флаги (${(d.redFlags||[]).length})`:`Red Flags (${(d.redFlags||[]).length})`),
+     pill((d.redFlags||[]).length,(d.redFlags||[]).length>0?'err':'ok')
+    ]),
+    (d.redFlags||[]).length===0
+     ?el('div',{className:'rl-muted'},locale==='ru'?'Спама и PBN-следов в DOM не найдено.':'No toxic neighborhood or spam footprints in DOM.')
+     :el('ul',{className:'rl-donor-flag-list'},d.redFlags.map(rf=>el('li',{className:'rl-donor-flag-item'},[
+      el('strong',{className:'rl-val-err'},`${rf.code} (-${rf.penalty})`),
+      rf.message
+     ])))
+   ]),
+   el('section',{className:'rl-card'},[
+    el('div',{className:'rl-card-head'},[
+     el('h2',{className:'rl-card-title'},locale==='ru'?`Сигналы траста (${(d.greenFlags||[]).length})`:`Trust Signals (${(d.greenFlags||[]).length})`),
+     pill((d.greenFlags||[]).length,(d.greenFlags||[]).length>0?'ok':'warn')
+    ]),
+    (d.greenFlags||[]).length===0
+     ?el('div',{className:'rl-muted'},locale==='ru'?'Сильных сигналов траста не подтверждено.':'No strong editorial trust signals detected.')
+     :el('ul',{className:'rl-donor-flag-list'},d.greenFlags.map(gf=>el('li',{className:'rl-donor-flag-item'},[
+      el('strong',{className:'rl-val-ok'},`${gf.code} (+${gf.bonus})`),
+      gf.message
+     ])))
+   ])
+  ]));
+
+  body.appendChild(el('section',{className:'rl-card'},[
+   el('div',{className:'rl-card-head'},[
+    el('h2',{className:'rl-card-title'},locale==='ru'?'Чеклист покупателя ссылок':'Buyer Verification Checklist'),
+    pill('RDAP + Wayback','info')
+   ]),
+   el('ol',{className:'rl-donor-checklist'},(d.buyerChecklist||[]).map(item=>el('li',null,item)))
+  ]));
  }
 
  function renderHeadings(body){
@@ -1061,7 +1284,8 @@ export function initInspectorUi({mode='popup'}={}){
   const brief=sr.brief;
   body.appendChild(el('div',{className:'rl-toolbar'},[
    el('div',{className:'rl-seg'},[
-    el('button',{type:'button',className:'rl-btn rl-btn-sm rl-btn-primary',id:'sr-copy-brief',disabled:!sr.isSerp},extCopy[locale].copyBriefBtn),
+    el('button',{type:'button',className:'rl-btn rl-btn-sm rl-btn-primary',id:'sr-send-workbench'},extCopy[locale].sendWorkbenchBtn),
+    el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'sr-copy-brief',disabled:!sr.isSerp},extCopy[locale].copyBriefBtn),
     el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'sr-copy-packet'},extCopy[locale].copyPacketBtn),
     el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'sr-copy-gap'},extCopy[locale].extractBtn)
    ]),
@@ -1194,6 +1418,10 @@ export function initInspectorUi({mode='popup'}={}){
     el('input',{type:'checkbox',id:'st-pos-check',...(searchToolsState.positionNumbers?{checked:'checked'}:{})}),
     el('span',null,t.positionNumbersLabel)
    ]),
+   el('label',{className:'rl-check-row',style:'margin-top:6px'},[
+    el('input',{type:'checkbox',id:'st-serp-bar',...(searchToolsState.showSerpBar!==false?{checked:'checked'}:{})}),
+    el('span',null,t.serpBarLabel)
+   ]),
    el('div',{className:'rl-actions',style:'margin-top:8px'},[
     el('button',{type:'button',className:'rl-btn rl-btn-sm rl-btn-primary',id:'st-apply-serp'},t.applySerpBtn),
     el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'st-clear-serp'},t.clearSerpBtn),
@@ -1320,6 +1548,10 @@ export function initInspectorUi({mode='popup'}={}){
    searchToolsState.positionNumbers=Boolean(e.target.checked);
    await persistSearchTools();
   });
+  document.getElementById('st-serp-bar')?.addEventListener('change',async e=>{
+   searchToolsState.showSerpBar=Boolean(e.target.checked);
+   await persistSearchTools();
+  });
   document.getElementById('st-hl-check')?.addEventListener('change',async e=>{
    searchToolsState.highlightEnabled=Boolean(e.target.checked);
    await persistSearchTools();
@@ -1408,7 +1640,9 @@ export function initInspectorUi({mode='popup'}={}){
  }
 
  function bindTabActionHandlers(){
+  document.getElementById('an-download-card')?.addEventListener('click',downloadShareableCard);
   document.getElementById('an-download-html')?.addEventListener('click',downloadHtmlReport);
+  document.getElementById('an-send-workbench')?.addEventListener('click',sendToLocalWorkbench);
   document.getElementById('an-clear-history')?.addEventListener('click',async()=>{
    const urlKey=model?.overview?.url||activeSnapshot?.url||'';
    if(urlKey&&auditHistory&&Object.prototype.hasOwnProperty.call(auditHistory,urlKey)){
@@ -1424,6 +1658,24 @@ export function initInspectorUi({mode='popup'}={}){
    const sel=model?.overview?.cwv?.lcpSelector;
    if(sel)applyHighlight('lcp',sel);
   });
+  document.getElementById('ov-open-donor')?.addEventListener('click',()=>{
+   activeTab='donor';
+   render();
+  });
+  document.getElementById('ov-hl-toxic')?.addEventListener('click',()=>{
+   applyHighlight('toxic-outbound',model?.donor?.toxicLinks||[]);
+  });
+  document.getElementById('dn-hl-toxic')?.addEventListener('click',()=>{
+   applyHighlight('toxic-outbound',model?.donor?.toxicLinks||[]);
+  });
+  document.getElementById('dn-hl-clear')?.addEventListener('click',()=>applyHighlight('clear'));
+  document.getElementById('dn-copy-md')?.addEventListener('click',()=>{
+   copyText(formatDonorReportMarkdown(activeSnapshot,model.donor,locale),'copiedDonorMd');
+  });
+  document.getElementById('dn-copy-json')?.addEventListener('click',()=>{
+   copyText(JSON.stringify(model.donor,null,2),'copiedDonorJson');
+  });
+  document.getElementById('dn-send-workbench')?.addEventListener('click',sendToLocalWorkbench);
   document.getElementById('ov-copy-prompt')?.addEventListener('click',()=>{
    copyText(formatAiEditorPrompt(activeSnapshot,model.overview.evaluation,locale),'copiedPrompt');
   });
@@ -1449,6 +1701,7 @@ export function initInspectorUi({mode='popup'}={}){
   });
   document.getElementById('geo-probe-btn')?.addEventListener('click',runGeoProbe);
   document.getElementById('geo-diff-btn')?.addEventListener('click',runRawDiffProbe);
+  document.getElementById('sr-send-workbench')?.addEventListener('click',sendToLocalWorkbench);
   document.getElementById('sr-copy-brief')?.addEventListener('click',()=>{
    if(model.serp.brief)copyText(model.serp.brief.markdownBrief,'copiedBrief');
   });
@@ -1839,6 +2092,7 @@ export function initInspectorUi({mode='popup'}={}){
   else if(!model)body.appendChild(el('div',{className:'rl-empty'},t.sidePanelEmpty));
   else if(activeTab==='overview')renderOverview(body);
   else if(activeTab==='analytics')renderAnalytics(body);
+  else if(activeTab==='donor')renderDonor(body);
   else if(activeTab==='headings')renderHeadings(body);
   else if(activeTab==='links')renderLinks(body);
   else if(activeTab==='images')renderImages(body);

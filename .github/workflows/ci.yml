@@ -31,6 +31,8 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Install the test browser
         run: npx playwright install --with-deps chromium
+      - name: Build the workspace required by release contracts
+        run: npm run build:wordpress
       - name: Run Node contracts and loopback runner regressions
         run: npm test
       - name: Check browser inspection regressions

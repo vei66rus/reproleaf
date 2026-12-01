@@ -497,6 +497,24 @@ export async function togglePageHighlights(mode,targetArg){
   targets=Array.from(document.querySelectorAll('a[href]')).filter(a=>{
    try{return brokenSet.has(new URL(readHref(a),location.href).href);}catch{return false;}
   });
+ }else if(mode==='toxic-outbound'){
+  color='#b91c1c';
+  bg='rgba(185, 28, 28, 0.16)';
+  const flaggedSet=new Set(Array.isArray(targetArg)?targetArg:[]);
+  const toxicPattern=/(?:^|[^a-z0-9])(?:casino|gambling|betting|slots|poker|cbd|vape|payday loan|essay writing|crypto casino|escort|porn|adult)(?:$|[^a-z0-9])/i;
+  targets=Array.from(document.querySelectorAll('a[href]')).filter(a=>{
+   const raw=readHref(a);
+   const rel=String(a.getAttribute('rel')||'').toLowerCase();
+   const txt=String(a.innerText||a.textContent||'').trim();
+   try{
+    const abs=new URL(raw,location.href).href;
+    if(flaggedSet.has(abs))return true;
+    if(/\bsponsored\b/.test(rel))return true;
+    return toxicPattern.test(`${abs} ${txt}`);
+   }catch{
+    return toxicPattern.test(txt);
+   }
+  });
  }else if(mode==='missing-alt'){
   color='#eb6161';
   bg='rgba(235, 97, 97, 0.18)';
@@ -724,6 +742,9 @@ export function applySerpOverlay(options={}){
  for(const badge of document.querySelectorAll('[data-reproleaf-serp-badge="1"]')){
   badge.remove();
  }
+ for(const bar of document.querySelectorAll('[data-reproleaf-serp-bar="1"]')){
+  bar.remove();
+ }
  for(const card of document.querySelectorAll('[data-reproleaf-serp-hl="1"]')){
   card.style.backgroundColor=card.dataset.reproleafPrevBg||'';
   card.style.outline=card.dataset.reproleafPrevOutline||'';
@@ -737,22 +758,25 @@ export function applySerpOverlay(options={}){
  }
 
  if(options?.clear){
-  return {isSerp:true,rankCount:0,matchCount:0,matchedPositions:[],cleared:true};
+  return {isSerp:true,rankCount:0,uniqueDomainCount:0,matchCount:0,matchedPositions:[],barRendered:false,cleared:true};
  }
 
  const isGoogleHost=/(^|\.)google\.[a-z.]+$/i.test(location.hostname);
  const isSearchPath=/^\/search\b/i.test(location.pathname);
  if(!isGoogleHost||!isSearchPath){
-  return {isSerp:false,rankCount:0,matchCount:0,matchedPositions:[]};
+  return {isSerp:false,rankCount:0,uniqueDomainCount:0,matchCount:0,matchedPositions:[],barRendered:false};
  }
 
  const showPositions=options?.showPositions!==false;
+ const showSerpBar=options?.showSerpBar!==false;
  const highlightEnabled=Boolean(options?.highlightEnabled);
  const patterns=(Array.isArray(options?.highlightPatterns)?options.highlightPatterns:[])
   .map(p=>String(p||'').trim().toLowerCase())
   .filter(Boolean);
 
  const seen=new Set();
+ const uniqueDomains=new Set();
+ const capturedUrls=[];
  const matchedPositions=[];
  let rankCount=0;
 
@@ -774,7 +798,10 @@ export function applySerpOverlay(options={}){
 
   rankCount+=1;
   const pos=rankCount;
-  const target=`${u.hostname.replace(/^www\./,'')}${u.pathname}`.toLowerCase();
+  const bareDomain=u.hostname.replace(/^www\./,'').toLowerCase();
+  if(bareDomain)uniqueDomains.add(bareDomain);
+  capturedUrls.push(u.href);
+  const target=`${bareDomain}${u.pathname}`.toLowerCase();
   const isMatch=highlightEnabled&&patterns.length>0&&patterns.some(p=>target.includes(p));
 
   if(showPositions){
@@ -783,6 +810,25 @@ export function applySerpOverlay(options={}){
    badge.textContent=`#${pos}`;
    badge.style.cssText='display:inline-block;margin-right:6px;padding:1px 5px;border-radius:3px;border:1px solid #d1d5db;background:#eff1f4;color:#111111;font:600 11px/1.3 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;vertical-align:middle;';
    h3.insertBefore(badge,h3.firstChild);
+  }
+
+  if(showSerpBar&&rankCount<=20){
+   const strip=document.createElement('div');
+   strip.dataset.reproleafSerpBadge='1';
+   strip.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 6px;font:500 11px/1.2 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;';
+   const domBadge=document.createElement('span');
+   domBadge.textContent=`${bareDomain}${u.protocol==='https:'?'':' (HTTP)'}`;
+   domBadge.style.cssText='padding:1px 6px;border-radius:3px;background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;';
+   const vetLink=document.createElement('a');
+   vetLink.href='https://evolkov.tech/tools/reproleaf#url-check';
+   vetLink.target='_blank';
+   vetLink.rel='noopener noreferrer';
+   vetLink.textContent='Vet Donor';
+   vetLink.style.cssText='padding:1px 6px;border-radius:3px;background:#eef4ff;color:#014cd9;border:1px solid #bfdbfe;text-decoration:none;font-weight:600;';
+   vetLink.addEventListener('click',evt=>evt.stopPropagation());
+   strip.append(domBadge,vetLink);
+   if(a.parentElement)a.parentElement.insertBefore(strip,a.nextSibling);
+   else h3.after(strip);
   }
 
   if(isMatch){
@@ -809,10 +855,43 @@ export function applySerpOverlay(options={}){
   if(rankCount>=100)break;
  }
 
+ let barRendered=false;
+ const hostContainer=document.querySelector('#search')||document.querySelector('#rso');
+ if(showSerpBar&&hostContainer&&rankCount>0){
+  const summaryBar=document.createElement('div');
+  summaryBar.dataset.reproleafSerpBar='1';
+  summaryBar.style.cssText='display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;padding:8px 12px;border:1px solid #dbeafe;border-radius:6px;background:#eff6ff;color:#111827;font:500 12px/1.35 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;';
+  const statsSpan=document.createElement('span');
+  statsSpan.textContent=`Reproleaf SERP · Organic results: ${rankCount} · Unique domains: ${uniqueDomains.size} · Matched: ${matchedPositions.length}`;
+  const actionsWrap=document.createElement('span');
+  actionsWrap.style.cssText='display:inline-flex;align-items:center;gap:8px;';
+  const copyUrlsBtn=document.createElement('button');
+  copyUrlsBtn.type='button';
+  copyUrlsBtn.textContent='Copy URLs';
+  copyUrlsBtn.style.cssText='padding:4px 9px;border:1px solid #014cd9;border-radius:4px;background:#014cd9;color:#ffffff;font:600 11.5px/1.2 inherit;cursor:pointer;';
+  copyUrlsBtn.addEventListener('click',()=>{
+   navigator.clipboard?.writeText(capturedUrls.join('\n')).then(()=>{
+    copyUrlsBtn.textContent='Copied';
+   }).catch(()=>{});
+  });
+  const suiteLink=document.createElement('a');
+  suiteLink.href='https://evolkov.tech/tools/reproleaf#url-check';
+  suiteLink.target='_blank';
+  suiteLink.rel='noopener noreferrer';
+  suiteLink.textContent='Bulk Vetter (15 URLs)';
+  suiteLink.style.cssText='padding:4px 9px;border:1px solid #d1d5db;border-radius:4px;background:#ffffff;color:#111827;text-decoration:none;font:600 11.5px/1.2 inherit;';
+  actionsWrap.append(copyUrlsBtn,suiteLink);
+  summaryBar.append(statsSpan,actionsWrap);
+  hostContainer.insertBefore(summaryBar,hostContainer.firstChild);
+  barRendered=true;
+ }
+
  return {
   isSerp:true,
   rankCount,
+  uniqueDomainCount:uniqueDomains.size,
   matchCount:matchedPositions.length,
-  matchedPositions
+  matchedPositions,
+  barRendered
  };
 }

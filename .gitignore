@@ -7,3 +7,4 @@ private/
 .env.*
 !.env.example
 *.log
+.reproleaf/

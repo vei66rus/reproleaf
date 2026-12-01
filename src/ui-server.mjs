@@ -1,37 +1,131 @@
 import http from 'node:http';
+import {randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {z} from 'zod';
 import {
+ createRankProject,
  createWatchMonitor,
+ deleteCompetitorProfile,
+ deleteRankKeyword,
+ deleteRankProject,
  deleteWatchMonitor,
+ deleteWorkspaceIntegration,
+ deleteGoogleOAuthData,
  finalizeCrawlSnapshot,
+ getBudgetSettings,
+ getGoogleOAuthConfigRaw,
+ getGoogleOAuthStatusMasked,
+ getGoogleOAuthTokenRaw,
+ getLatestGscInsights,
  getLatestWatchRun,
+ getMonthlyApiSpend,
+ getRankProject,
+ getRankProjectReport,
  getSnapshot,
  getSnapshotArchitecture,
+ getSnapshotBacklinksReport,
+ getSnapshotCompetitorGapReport,
+ getSnapshotCwvDashboard,
  getSnapshotGraphData,
  getSnapshotOverview,
  getSnapshotPageDetail,
+ getSnapshotTrafficOverlay,
+ getWatchDigestSummary,
  getWatchMonitor,
+ getWorkspaceExecutiveOverview,
+ getWorkspaceIntegrationRaw,
+ listCachedSiteExplorerDomains,
  listProjects,
+ listRankProjects,
  listSnapshots,
+ listDonorVetHistory,
  listWatchMonitors,
  listWatchRuns,
+ listWorkspaceIntegrationsMasked,
  openWorkspaceDb,
  querySnapshotFindings,
  querySnapshotPages,
  recordWatchRun,
+ resolveManagedCredentials,
+ saveBudgetSettings,
+ saveCompetitorKeywords,
  saveCrawlSnapshot,
+ saveDonorVetResult,
+ saveRankSnapshots,
+ saveSnapshotBacklinks,
+ saveSnapshotCwvMetrics,
+ saveSnapshotTraffic,
+ saveWorkspaceIntegration,
+ saveGoogleOAuthConfig,
+ saveGoogleOAuthToken,
+ saveGscInsightsSnapshot,
+ seedDemoWorkspace,
  updateFindingStatus,
- updateWatchMonitor
+ updateWatchMonitor,
+ upsertRankKeywords
 } from './workspace-store.mjs';
+import {
+ buildGoogleAuthUrl,
+ createOAuthState,
+ createPkcePair,
+ exchangeGoogleAuthCode,
+ GOOGLE_SEO_SCOPES,
+ googleOAuthConfigSchema,
+ refreshGoogleOAuthToken
+} from './google-oauth.mjs';
 import {analyzeAccessLogs} from './access-log-analyzer.mjs';
+import {backlinkImportSchema,parseBacklinksCsv} from './backlink-analyzer.mjs';
+import {competitorImportSchema,parseCompetitorKeywordsCsv} from './competitor-gap.mjs';
+import {
+ classifyCwvStatus,
+ cwvBatchAuditSchema,
+ cwvImportSchema,
+ diffSitemapAgainstCrawl,
+ indexNowPushUiSchema,
+ parseCwvCsv,
+ parseSitemapXmlUrls,
+ sitemapDiffSchema
+} from './cwv-indexation.mjs';
 import {diffCrawlSnapshots,watchSiteTemplates} from './crawl-diff.mjs';
 import {exportCrawlReport} from './crawl-report.mjs';
 import {renderExecutiveClientReport} from './executive-report.mjs';
-import {assertSafePublicUrl} from './network-guard.mjs';
+import {
+ aggregateGscRowsToTraffic,
+ exchangeGoogleAccessToken,
+ fetchGa4PageReport,
+ fetchGscMultiPropertyInsights,
+ fetchGscSearchAnalytics,
+ gscInsightsRequestSchema,
+ loadServiceAccountFromFile,
+ parseGa4PagesCsv,
+ parseServiceAccountInput,
+ trafficImportSchema,
+ trafficSyncSchema
+} from './gsc-ga4-connector.mjs';
+import {runBotParityDiff} from './bot-parity.mjs';
+import {vetLinkDonor,vetLinkDonorBatch} from './donor-vetter.mjs';
+import {runInfraAudit} from './infra-intel.mjs';
+import {assertSafePublicUrl,safeFetchPage} from './network-guard.mjs';
+import {
+ INTEL_PROVIDER_IDS,
+ providerSaveSchema,
+ runDomainOpenIntel,
+ runKeywordVolumesByok,
+ runLiveSearch
+} from './open-intel.mjs';
 import {buildAllPatchesFromCrawl} from './patch-generators.mjs';
-import {auditFieldCwv} from './psi-connector.mjs';
+import {auditFieldCwv,cruxHistorySchema,fetchCruxHistory} from './psi-connector.mjs';
+import {pushIndexNow} from './sitemap-indexnow.mjs';
+import {
+ fetchGscDailyRanks,
+ parseRankImportPayload,
+ rankImportSchema,
+ rankKeywordsUpsertSchema,
+ rankProjectCreateSchema,
+ rankSyncGscSchema
+} from './rank-tracker.mjs';
 import {runSiteAudit} from './site-audit.mjs';
+import {budgetUpdateSchema,runSiteExplorer} from './site-explorer.mjs';
 import {
  buildStudioApiCatalog,
  runBulkRedirectAuditStudio,
@@ -40,8 +134,8 @@ import {
 } from './studio-workflows.mjs';
 import {renderUiHtml,uiClientScript} from './ui-client.mjs';
 import {version} from './version.mjs';
-import {diffWatchRuns,sendWatchAlert,validateAlertDestination} from './watch-monitor.mjs';
-import {auditWebmasterCsv} from './webmaster-csv-audit.mjs';
+import {diffWatchRuns,formatWatchAlertText,sendWatchAlert,validateAlertDestination,buildGitHubActionsWatchWorkflow} from './watch-monitor.mjs';
+import {auditWebmasterCsv,parseStrictGscCsv} from './webmaster-csv-audit.mjs';
 
 const startAuditBodySchema=z.object({
  startUrl:z.string().url().max(2048),
@@ -83,7 +177,7 @@ const createWatchMonitorSchema=z.object({
  checkLlmsTxt:z.boolean().default(true),
  expectIndexable:z.boolean().default(true),
  maxTtfbMs:z.number().int().min(100).max(30000).default(2000),
- alertChannel:z.enum(['none','webhook','slack','telegram']).default('none'),
+ alertChannel:z.enum(['none','webhook','slack','discord','telegram']).default('none'),
  alertTarget:z.string().max(2048).default(''),
  enabled:z.boolean().default(true)
 }).strict();
@@ -96,9 +190,45 @@ const updateWatchMonitorSchema=z.object({
  checkLlmsTxt:z.boolean().optional(),
  expectIndexable:z.boolean().optional(),
  maxTtfbMs:z.number().int().min(100).max(30000).optional(),
- alertChannel:z.enum(['none','webhook','slack','telegram']).optional(),
+ alertChannel:z.enum(['none','webhook','slack','discord','telegram']).optional(),
  alertTarget:z.string().max(2048).optional(),
  enabled:z.boolean().optional()
+}).strict();
+
+const EXT_ORIGIN_RE=/^chrome-extension:\/\/[a-p]{32}$/;
+
+function isAllowedExtOrigin(origin){
+ return typeof origin==='string'&&EXT_ORIGIN_RE.test(origin);
+}
+
+function isValidHttpUrl(raw){
+ try{
+  const u=new URL(String(raw||'').trim());
+  return (u.protocol==='http:'||u.protocol==='https:')&&!u.username&&!u.password;
+ }catch{
+  return false;
+ }
+}
+
+const httpUrlField=z.string().min(1).max(2048).refine(isValidHttpUrl,{message:'Valid HTTP(S) URL required.'});
+
+const extensionHandoffSchema=z.object({
+ mode:z.enum(['page','serp']),
+ url:httpUrlField,
+ title:z.string().max(500).default(''),
+ query:z.string().max(200).default(''),
+ urls:z.array(httpUrlField).max(20).default([]),
+ results:z.array(z.object({
+  position:z.number().int().min(1).max(100),
+  url:httpUrlField,
+  title:z.string().max(300).default(''),
+  domain:z.string().max(255).default('')
+ }).strict()).max(10).default([]),
+ overallScore:z.number().min(0).max(100).optional(),
+ geoScore:z.number().min(0).max(100).optional(),
+ donorVerdict:z.enum(['BUY','CAUTION','AVOID']).optional(),
+ donorScore:z.number().min(0).max(100).optional(),
+ findingsCount:z.number().int().min(0).max(10000).optional()
 }).strict();
 
 function sanitizeWatchMonitor(m){
@@ -194,7 +324,7 @@ function snapshotToExportReport(snap){
  };
 }
 
-export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=false,fetchImpl,lookupAll,waitImpl}={}){
+export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=false,fetchImpl,lookupAll,waitImpl,dnsImpl}={}){
  const {db,dbPath}=await openWorkspaceDb(dir);
  const sseClients=new Set();
  const runningMonitors=new Set();
@@ -205,6 +335,32 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
  let activeJob=null;
  let activeAuditPromise=null;
  let jobSeq=0;
+ const pendingHandoffs=new Map();
+ const pendingOAuthStates=new Map();
+
+ function pruneHandoffs(){
+  const now=Date.now();
+  for(const [k,v] of pendingHandoffs.entries()){
+   if(!v||now-v.createdAt>900000)pendingHandoffs.delete(k);
+  }
+  while(pendingHandoffs.size>=32){
+   const oldest=pendingHandoffs.keys().next().value;
+   if(oldest===undefined)break;
+   pendingHandoffs.delete(oldest);
+  }
+ }
+
+ function pruneOAuthStates(){
+  const now=Date.now();
+  for(const [k,v] of pendingOAuthStates.entries()){
+   if(!v||now-v.createdAt>600000)pendingOAuthStates.delete(k);
+  }
+  while(pendingOAuthStates.size>=16){
+   const oldest=pendingOAuthStates.keys().next().value;
+   if(oldest===undefined)break;
+   pendingOAuthStates.delete(oldest);
+  }
+ }
 
  function broadcastSse(eventName,payload){
   const frame=`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
@@ -279,6 +435,62 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
   }
  }
 
+ async function resolveGoogleApiToken(res,input,scopes){
+  let token=String(input?.accessToken||'').trim();
+  if(token)return token;
+  if(!input?.serviceAccountJson&&!input?.serviceAccountPath){
+   const oauthTok=getGoogleOAuthTokenRaw(db);
+   if(oauthTok){
+    const expMs=oauthTok.expiresAt?Date.parse(oauthTok.expiresAt):NaN;
+    if(oauthTok.accessToken&&(!Number.isFinite(expMs)||expMs>Date.now()+60000)){
+     return oauthTok.accessToken;
+    }
+    if(oauthTok.refreshToken){
+     const cfg=getGoogleOAuthConfigRaw(db);
+     if(!cfg?.clientId){
+      sendJson(res,401,{error:'Stored Google OAuth token expired and clientId config is missing. Reconnect Google OAuth.'});
+      return null;
+     }
+     try{
+      const refreshed=await refreshGoogleOAuthToken({
+       refreshToken:oauthTok.refreshToken,
+       clientId:cfg.clientId,
+       clientSecret:cfg.clientSecret
+      },{
+       ...(fetchImpl?{fetchImpl}:{}),
+       ...(lookupAll?{lookupAll}:{})
+      });
+      saveGoogleOAuthToken(db,refreshed);
+      return refreshed.accessToken;
+     }catch(err){
+      sendJson(res,401,{error:String(err?.message||'Google OAuth token refresh failed.')});
+      return null;
+     }
+    }
+   }
+   if(input?.useOAuth){
+    sendJson(res,401,{error:'Google OAuth is not connected yet. Connect your Google account first.'});
+    return null;
+   }
+  }
+  let sa;
+  try{
+   sa=input?.serviceAccountJson
+    ?parseServiceAccountInput(input.serviceAccountJson)
+    :await loadServiceAccountFromFile(input?.serviceAccountPath);
+  }catch(err){
+   sendJson(res,400,{error:String(err?.message||'Failed to load Google credentials.')});
+   return null;
+  }
+  try{
+   token=await exchangeGoogleAccessToken({serviceAccount:sa,scopes},{...(fetchImpl?{fetchImpl}:{})});
+   return token;
+  }catch(err){
+   sendJson(res,401,{error:String(err?.message||'Google OAuth authentication failed.')});
+   return null;
+  }
+ }
+
  const server=http.createServer(async(req,res)=>{
   applySecurityHeaders(res);
   try{
@@ -291,18 +503,6 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
    }
 
    const method=req.method||'GET';
-   if(method==='POST'||method==='PATCH'||method==='PUT'||method==='DELETE'){
-    if(String(req.headers['x-reproleaf-ui']||'')!=='1'){
-     sendJson(res,403,{error:'Missing required X-Reproleaf-UI header.'});
-     return;
-    }
-    const reqOrigin=req.headers.origin;
-    if(reqOrigin!==undefined&&reqOrigin!==allowedOrigin){
-     sendJson(res,403,{error:'Cross-origin mutation rejected.'});
-     return;
-    }
-   }
-
    let parsedUrl;
    try{
     parsedUrl=new URL(req.url||'/',allowedOrigin);
@@ -312,6 +512,35 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
    }
    const pathname=parsedUrl.pathname;
    const sp=parsedUrl.searchParams;
+   const reqOrigin=req.headers.origin;
+
+   if(method==='OPTIONS'&&pathname==='/api/bridge/handoff'){
+    if(reqOrigin!==allowedOrigin&&!isAllowedExtOrigin(reqOrigin)){
+     sendJson(res,403,{error:'Cross-origin preflight rejected.'});
+     return;
+    }
+    res.writeHead(204,{
+     'Access-Control-Allow-Origin':reqOrigin,
+     'Access-Control-Allow-Methods':'POST, OPTIONS',
+     'Access-Control-Allow-Headers':'Content-Type, X-Reproleaf-UI',
+     'Access-Control-Max-Age':'600',
+     Vary:'Origin'
+    });
+    res.end();
+    return;
+   }
+
+   if(method==='POST'||method==='PATCH'||method==='PUT'||method==='DELETE'){
+    if(String(req.headers['x-reproleaf-ui']||'')!=='1'){
+     sendJson(res,403,{error:'Missing required X-Reproleaf-UI header.'});
+     return;
+    }
+    const bridgeExtAllowed=pathname==='/api/bridge/handoff'&&method==='POST'&&isAllowedExtOrigin(reqOrigin);
+    if(reqOrigin!==undefined&&reqOrigin!==allowedOrigin&&!bridgeExtAllowed){
+     sendJson(res,403,{error:'Cross-origin mutation rejected.'});
+     return;
+    }
+   }
 
    if(method==='GET'&&pathname==='/'){
     res.writeHead(200,{
@@ -485,16 +714,25 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
     const arch=getSnapshotArchitecture(db,id);
     const projects=listProjects(db);
     const matchedProj=projects.find(p=>p.origin===overview.origin);
+    const executive=getWorkspaceExecutiveOverview(db,{snapshotId:id,days:90});
+    const backlinks=getSnapshotBacklinksReport(db,id);
+    const competitors=getSnapshotCompetitorGapReport(db,id);
+    const watchSummary=getWatchDigestSummary(db,{origin:overview.origin});
     const html=renderExecutiveClientReport({
      overview,
      snapshot:snap,
      architecture:arch,
      trend:matchedProj?.trend||[],
+     executive,
+     backlinks,
+     competitors,
+     watchSummary,
      options:{
       clientName:String(sp.get('client')||'').slice(0,120),
       agencyName:String(sp.get('agency')||'').slice(0,120),
       preparedFor:String(sp.get('preparedFor')||'').slice(0,120),
-      notes:String(sp.get('notes')||'').slice(0,500)
+      notes:String(sp.get('notes')||'').slice(0,500),
+      accentColor:String(sp.get('accent')||'').slice(0,16)
      }
     });
     const isDownload=sp.get('download')==='1';
@@ -539,11 +777,13 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
     }
     const rawBody=await readJsonBody(req);
     const parsed=psiCheckBodySchema.parse(rawBody);
+    const storedPsi=getWorkspaceIntegrationRaw(db,'psi');
     try{
      const cwv=await auditFieldCwv({
       url:parsed.url,
       strategy:parsed.strategy,
-      allowNetwork:true
+      allowNetwork:true,
+      ...(storedPsi?.apiKey?{apiKey:storedPsi.apiKey}:{})
      },{
       ...(fetchImpl?{fetchImpl}:{}),
       ...(lookupAll?{lookupAll}:{})
@@ -669,6 +909,12 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
     return;
    }
 
+   if(method==='GET'&&pathname==='/api/watch/digest'){
+    const originFilter=String(sp.get('origin')||'').slice(0,2048);
+    sendJson(res,200,getWatchDigestSummary(db,{origin:originFilter}));
+    return;
+   }
+
    if(method==='GET'&&pathname==='/api/watch/monitors'){
     sendJson(res,200,{monitors:listWatchMonitors(db).map(sanitizeWatchMonitor)});
     return;
@@ -689,6 +935,56 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
     }catch(err){
      sendJson(res,400,{error:String(err?.message||'Invalid watch monitor configuration')});
     }
+    return;
+   }
+
+   const watchTestAlertMatch=pathname.match(/^\/api\/watch\/monitors\/([^/]+)\/test-alert$/);
+   if(method==='POST'&&watchTestAlertMatch){
+    const id=parsePositiveId(watchTestAlertMatch[1]);
+    if(!id){sendJson(res,400,{error:'Invalid monitor id.'});return;}
+    const mon=getWatchMonitor(db,id);
+    if(!mon){sendJson(res,404,{error:`Monitor #${id} not found.`});return;}
+    const checkedAt=new Date().toISOString();
+    const syntheticRun={
+     origin:mon.origin,
+     ok:false,
+     checkedAt,
+     summary:{checkedRoutes:1,totalRoutes:1,errors:1,warnings:0},
+     findings:[{severity:'error',code:'TEST_ALERT_PING',url:mon.origin,message:'Manual test alert verification from Reproleaf Watch 24/7'}]
+    };
+    const syntheticDiff={
+     hasRegressions:true,
+     hasChanges:true,
+     errorCount:1,
+     warningCount:0,
+     changes:[{type:'TEST_ALERT',severity:'warning',url:mon.origin,field:'status',before:'ok',after:'test_ping'}]
+    };
+    const previewText=formatWatchAlertText(mon,syntheticRun,syntheticDiff);
+    if(mon.alertChannel==='none'){
+     sendJson(res,200,{dryRun:!allowNetwork,sent:false,skipped:true,channel:'none',previewText,message:'Monitor alert channel is set to none.'});
+     return;
+    }
+    if(!allowNetwork){
+     sendJson(res,200,{dryRun:true,sent:false,channel:mon.alertChannel,previewText,message:'Offline dry-run preview generated. Start UI with --allow-network to deliver a live test alert.'});
+     return;
+    }
+    let alertRes;
+    try{
+     alertRes=await sendWatchAlert({
+      channel:mon.alertChannel,
+      targetUrl:mon.alertTarget,
+      telegramChatId:mon.alertTarget,
+      monitor:mon,
+      run:syntheticRun,
+      diff:syntheticDiff
+     },{
+      ...(fetchImpl?{fetchImpl}:{}),
+      ...(lookupAll?{lookupAll}:{})
+     });
+    }catch(err){
+     alertRes={sent:false,channel:mon.alertChannel,status:0,error:String(err?.message||'Test alert delivery failed')};
+    }
+    sendJson(res,200,{dryRun:false,previewText,...alertRes});
     return;
    }
 
@@ -713,6 +1009,16 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
     const mon=getWatchMonitor(db,id);
     if(!mon){sendJson(res,404,{error:`Monitor #${id} not found.`});return;}
     sendJson(res,200,{monitor:sanitizeWatchMonitor(mon),runs:listWatchRuns(db,id)});
+    return;
+   }
+
+   const watchGhaMatch=pathname.match(/^\/api\/watch\/monitors\/([^/]+)\/github-action$/);
+   if(method==='GET'&&watchGhaMatch){
+    const id=parsePositiveId(watchGhaMatch[1]);
+    if(!id){sendJson(res,400,{error:'Invalid monitor id.'});return;}
+    const mon=getWatchMonitor(db,id);
+    if(!mon){sendJson(res,404,{error:`Monitor #${id} not found.`});return;}
+    sendJson(res,200,{ok:true,...buildGitHubActionsWatchWorkflow(mon)});
     return;
    }
 
@@ -747,6 +1053,748 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
     }
     const updated=updateWatchMonitor(db,id,{...parsed,...(checkedDest?{alertTarget:checkedDest.target}:{})});
     sendJson(res,200,{monitor:sanitizeWatchMonitor(updated)});
+    return;
+   }
+
+   if(method==='GET'&&pathname==='/api/workspace/traffic'){
+    const snapIdParam=parsedUrl.searchParams.get('snapshotId');
+    const snapshotId=snapIdParam?parsePositiveId(snapIdParam):null;
+    if(snapIdParam&&!snapshotId){
+     sendJson(res,400,{error:'Invalid snapshotId query parameter.'});
+     return;
+    }
+    sendJson(res,200,getSnapshotTrafficOverlay(db,snapshotId));
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/workspace/traffic/import'){
+    const rawBody=await readJsonBody(req,4194304);
+    const input=trafficImportSchema.parse(rawBody);
+    const snapPreview=getSnapshotTrafficOverlay(db,input.snapshotId||null);
+    if(!snapPreview.snapshotId){
+     sendJson(res,400,{error:'Run a site crawl first before overlaying GSC or GA4 traffic onto URLs.'});
+     return;
+    }
+    let gscPages=[];
+    let gscQueries=[];
+    let ga4Pages=[];
+    const sources=[];
+    try{
+     if(input.gscCsv&&input.gscCsv.trim()){
+      const parsedGsc=parseStrictGscCsv(input.gscCsv);
+      const agg=aggregateGscRowsToTraffic(parsedGsc.rows,snapPreview.origin);
+      gscPages=agg.pages;
+      gscQueries=agg.queries;
+      sources.push('gsc-csv');
+     }
+     if(input.ga4Csv&&input.ga4Csv.trim()){
+      const parsedGa4=parseGa4PagesCsv(input.ga4Csv);
+      ga4Pages=parsedGa4.rows;
+      sources.push('ga4-csv');
+     }
+    }catch(err){
+     sendJson(res,400,{error:String(err?.message||'Invalid GSC/GA4 CSV payload.')});
+     return;
+    }
+    const saved=saveSnapshotTraffic(db,snapPreview.snapshotId,{
+     gscPages,
+     gscQueries,
+     ga4Pages,
+     source:sources.join('+')||'csv',
+     origin:snapPreview.origin,
+     replaceGsc:Boolean(input.gscCsv&&input.gscCsv.trim()),
+     replaceGa4:Boolean(input.ga4Csv&&input.ga4Csv.trim())
+    });
+    const overlayState=getSnapshotTrafficOverlay(db,saved.snapshotId);
+    sendJson(res,200,{
+     ok:true,
+     imported:{
+      gscPages:gscPages.length,
+      gscQueries:gscQueries.length,
+      ga4Pages:ga4Pages.length,
+      savedPages:saved.savedPages,
+      savedQueries:saved.savedQueries
+     },
+     ...overlayState
+    });
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/workspace/traffic/sync'){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Live GSC/GA4 sync requires --allow-network.'});
+     return;
+    }
+    const rawBody=await readJsonBody(req,65536);
+    const input=trafficSyncSchema.parse(rawBody);
+    const snapPreview=getSnapshotTrafficOverlay(db,input.snapshotId||null);
+    if(!snapPreview.snapshotId){
+     sendJson(res,400,{error:'Run a site crawl first before syncing GSC or GA4 traffic onto URLs.'});
+     return;
+    }
+    const useGsc=String(input.gscProperty||'auto').trim().toLowerCase()!=='none';
+    const cleanGa4Id=String(input.ga4PropertyId||'').trim();
+    if(!useGsc&&!cleanGa4Id){
+     sendJson(res,400,{error:'Specify GSC property (or auto) and/or GA4 property ID.'});
+     return;
+    }
+    const scopes=[
+     ...(useGsc?['https://www.googleapis.com/auth/webmasters.readonly']:[]),
+     ...(cleanGa4Id?['https://www.googleapis.com/auth/analytics.readonly']:[])
+    ].join(' ');
+    const token=await resolveGoogleApiToken(res,input,scopes);
+    if(!token)return;
+
+    let gscOut=null;
+    let ga4Out=null;
+    const sources=[];
+    try{
+     if(useGsc){
+      gscOut=await fetchGscSearchAnalytics({
+       token,
+       property:input.gscProperty,
+       origin:snapPreview.origin,
+       days:input.days,
+       rowLimit:input.rowLimit
+      },{...(fetchImpl?{fetchImpl}:{})});
+      sources.push('gsc-api');
+     }
+     if(cleanGa4Id){
+      ga4Out=await fetchGa4PageReport({
+       token,
+       propertyId:cleanGa4Id,
+       days:input.days,
+       rowLimit:input.rowLimit
+      },{...(fetchImpl?{fetchImpl}:{})});
+      sources.push('ga4-api');
+     }
+    }catch(err){
+     sendJson(res,502,{error:String(err?.message||'Google API sync failed.')});
+     return;
+    }
+
+    const saved=saveSnapshotTraffic(db,snapPreview.snapshotId,{
+     gscPages:gscOut?.pages||[],
+     gscQueries:gscOut?.queries||[],
+     ga4Pages:ga4Out?.pages||[],
+     source:sources.join('+'),
+     origin:snapPreview.origin,
+     replaceGsc:Boolean(gscOut),
+     replaceGa4:Boolean(ga4Out)
+    });
+    const overlayState=getSnapshotTrafficOverlay(db,saved.snapshotId);
+    sendJson(res,200,{
+     ok:true,
+     synced:{
+      gscProperty:gscOut?.property||null,
+      accessibleProperties:gscOut?.accessibleProperties||[],
+      startDate:gscOut?.startDate||null,
+      endDate:gscOut?.endDate||null,
+      gscPages:gscOut?.pages?.length||0,
+      gscQueries:gscOut?.queries?.length||0,
+      ga4PropertyId:ga4Out?.propertyId||null,
+      ga4Pages:ga4Out?.pages?.length||0,
+      savedPages:saved.savedPages,
+      savedQueries:saved.savedQueries
+     },
+     ...overlayState
+    });
+    return;
+   }
+
+   if(method==='GET'&&pathname==='/api/gsc/insights'){
+    const latest=getLatestGscInsights(db);
+    const oauthSt=getGoogleOAuthStatusMasked(db);
+    sendJson(res,200,{
+     ok:true,
+     allowNetwork,
+     oauthConnected:oauthSt.connected,
+     cached:Boolean(latest),
+     ...(latest||{projects:[],totalProperties:0,syncedProperties:0,days:90,searchType:'web',device:'all',country:''})
+    });
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/gsc/insights/sync'){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Live GSC multi-project Insights sync requires live network mode.'});
+     return;
+    }
+    const rawBody=await readJsonBody(req);
+    const input=gscInsightsRequestSchema.parse(rawBody);
+    const token=await resolveGoogleApiToken(res,input,'https://www.googleapis.com/auth/webmasters.readonly');
+    if(!token)return;
+    let out;
+    try{
+     out=await fetchGscMultiPropertyInsights({
+      token,
+      days:input.days,
+      searchType:input.searchType,
+      device:input.device,
+      country:input.country,
+      maxSites:input.maxSites
+     },{...(fetchImpl?{fetchImpl}:{})});
+    }catch(err){
+     sendJson(res,502,{error:String(err?.message||'GSC multi-project sync failed.')});
+     return;
+    }
+    const filterKey=`${input.searchType}|${input.device}|${input.days}|${input.country||''}`;
+    const saved=saveGscInsightsSnapshot(db,filterKey,out);
+    sendJson(res,200,{ok:true,allowNetwork,oauthConnected:getGoogleOAuthStatusMasked(db).connected,updatedAt:saved.updatedAt,...out});
+    return;
+   }
+
+   if(method==='GET'&&pathname==='/api/workspace/executive'){
+    const snapParam=sp.get('snapshotId');
+    const rankParam=sp.get('rankProjectId');
+    const daysParam=sp.get('days');
+    const snapshotId=snapParam?parsePositiveId(snapParam):null;
+    if(snapParam&&!snapshotId){
+     sendJson(res,400,{error:'Invalid snapshotId query parameter.'});
+     return;
+    }
+    const rankProjectId=rankParam?parsePositiveId(rankParam):null;
+    if(rankParam&&!rankProjectId){
+     sendJson(res,400,{error:'Invalid rankProjectId query parameter.'});
+     return;
+    }
+    const days=daysParam?Math.max(7,Math.min(365,Math.trunc(Number(daysParam)||90))):90;
+    sendJson(res,200,getWorkspaceExecutiveOverview(db,{snapshotId,rankProjectId,days}));
+    return;
+   }
+
+   if(method==='GET'&&pathname==='/api/workspace/backlinks'){
+    const snapIdParam=sp.get('snapshotId');
+    const snapshotId=snapIdParam?parsePositiveId(snapIdParam):null;
+    if(snapIdParam&&!snapshotId){
+     sendJson(res,400,{error:'Invalid snapshotId query parameter.'});
+     return;
+    }
+    sendJson(res,200,getSnapshotBacklinksReport(db,snapshotId));
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/workspace/backlinks/import'){
+    const rawBody=await readJsonBody(req,4194304);
+    const input=backlinkImportSchema.parse(rawBody);
+    const preview=getSnapshotBacklinksReport(db,input.snapshotId||null);
+    if(!preview.snapshotId){
+     sendJson(res,400,{error:'Run a site crawl first before importing backlinks onto snapshot URLs.'});
+     return;
+    }
+    let parsedRows;
+    try{
+     parsedRows=parseBacklinksCsv(input.csvText,{origin:preview.origin,format:input.format});
+    }catch(err){
+     sendJson(res,400,{error:String(err?.message||'Invalid backlinks CSV payload.')});
+     return;
+    }
+    const saved=saveSnapshotBacklinks(db,preview.snapshotId,parsedRows,{sourceType:input.format||'csv',replace:true});
+    const nextReport=getSnapshotBacklinksReport(db,saved.snapshotId);
+    sendJson(res,200,{ok:true,importedCount:saved.savedRows,...nextReport});
+    return;
+   }
+
+   if(method==='GET'&&pathname==='/api/backlinks/donor-vet'){
+    sendJson(res,200,{ok:true,allowNetwork,history:listDonorVetHistory(db,30)});
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/backlinks/donor-vet'){
+    const rawBody=await readJsonBody(req,1572864);
+    if(!rawBody?.htmlOverride&&!allowNetwork){
+     sendJson(res,403,{error:'Live donor vetting requires --allow-network.'});
+     return;
+    }
+    const creds=resolveManagedCredentials(db);
+    const vetPayload=allowNetwork
+     ?rawBody
+     :{
+      ...(rawBody&&typeof rawBody==='object'?rawBody:{}),
+      includeWayback:false,
+      includeInfra:false,
+      includeOpenIntel:false
+     };
+    const offlineLookup=!allowNetwork&&!lookupAll?(async()=>[{address:'93.184.216.34',family:4}]):lookupAll;
+    try{
+     const out=await vetLinkDonor(vetPayload,{
+      db,
+      credentials:creds,
+      ...(fetchImpl?{fetchImpl}:{}),
+      ...(offlineLookup?{lookupAll:offlineLookup}:{}),
+      ...(dnsImpl?{dnsImpl}:{})
+     });
+     saveDonorVetResult(db,out);
+     sendJson(res,200,{ok:true,result:out,history:listDonorVetHistory(db,30)});
+    }catch(err){
+     if(err instanceof z.ZodError)throw err;
+     sendJson(res,400,{error:String(err?.message||'Donor vetting failed.')});
+    }
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/backlinks/donor-vet/batch'){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Bulk donor vetting requires --allow-network.'});
+     return;
+    }
+    const rawBody=await readJsonBody(req);
+    const creds=resolveManagedCredentials(db);
+    try{
+     const out=await vetLinkDonorBatch(rawBody,{
+      db,
+      credentials:creds,
+      ...(fetchImpl?{fetchImpl}:{}),
+      ...(lookupAll?{lookupAll}:{}),
+      ...(dnsImpl?{dnsImpl}:{})
+     });
+     for(const item of out.results)saveDonorVetResult(db,item);
+     sendJson(res,200,{...out,history:listDonorVetHistory(db,30)});
+    }catch(err){
+     if(err instanceof z.ZodError)throw err;
+     sendJson(res,400,{error:String(err?.message||'Bulk donor vetting failed.')});
+    }
+    return;
+   }
+
+   if(method==='GET'&&pathname==='/api/workspace/competitors'){
+    const snapIdParam=sp.get('snapshotId');
+    const snapshotId=snapIdParam?parsePositiveId(snapIdParam):null;
+    if(snapIdParam&&!snapshotId){
+     sendJson(res,400,{error:'Invalid snapshotId query parameter.'});
+     return;
+    }
+    sendJson(res,200,getSnapshotCompetitorGapReport(db,snapshotId));
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/workspace/competitors/import'){
+    const rawBody=await readJsonBody(req,4194304);
+    const input=competitorImportSchema.parse(rawBody);
+    try{
+     const offlineLookup=!allowNetwork&&!lookupAll?(async()=>[{address:'93.184.216.34',family:4}]):lookupAll;
+     await assertSafePublicUrl(input.competitorOrigin,{...(offlineLookup?{lookupAll:offlineLookup}:{})});
+    }catch(err){
+     sendJson(res,400,{error:String(err?.message||'Invalid competitor origin URL.')});
+     return;
+    }
+    const preview=getSnapshotCompetitorGapReport(db,input.snapshotId||null);
+    if(!preview.snapshotId){
+     sendJson(res,400,{error:'Run a site crawl first before comparing competitors against a snapshot.'});
+     return;
+    }
+    let parsedRows;
+    try{
+     parsedRows=parseCompetitorKeywordsCsv(input.csvText,{competitorOrigin:input.competitorOrigin,format:input.format});
+    }catch(err){
+     sendJson(res,400,{error:String(err?.message||'Invalid competitor CSV payload.')});
+     return;
+    }
+    const saved=saveCompetitorKeywords(db,preview.snapshotId,{
+     competitorOrigin:input.competitorOrigin,
+     competitorName:input.competitorName||'',
+     sourceType:input.format||'csv',
+     rows:parsedRows
+    });
+    const nextReport=getSnapshotCompetitorGapReport(db,saved.snapshotId);
+    sendJson(res,200,{ok:true,competitorId:saved.competitorId,importedCount:saved.savedRows,...nextReport});
+    return;
+   }
+
+   const compDelMatch=pathname.match(/^\/api\/workspace\/competitors\/([^/]+)$/);
+   if(method==='DELETE'&&compDelMatch){
+    const compId=parsePositiveId(compDelMatch[1]);
+    if(!compId){
+     sendJson(res,400,{error:'Invalid competitor id.'});
+     return;
+    }
+    const del=deleteCompetitorProfile(db,compId);
+    if(!del.deleted){
+     sendJson(res,404,{error:`Competitor #${compId} not found.`});
+     return;
+    }
+    sendJson(res,200,{deleted:true,id:del.id,...getSnapshotCompetitorGapReport(db,del.snapshotId)});
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/workspace/demo-seed'){
+    await readJsonBody(req);
+    const out=seedDemoWorkspace(db);
+    sendJson(res,200,out);
+    return;
+   }
+
+   if(method==='GET'&&pathname==='/api/workspace/cwv'){
+    const snapIdParam=sp.get('snapshotId');
+    const snapshotId=snapIdParam?parsePositiveId(snapIdParam):null;
+    if(snapIdParam&&!snapshotId){
+     sendJson(res,400,{error:'Invalid snapshotId query parameter.'});
+     return;
+    }
+    sendJson(res,200,getSnapshotCwvDashboard(db,snapshotId));
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/workspace/cwv/import'){
+    const rawBody=await readJsonBody(req,4194304);
+    const input=cwvImportSchema.parse(rawBody);
+    const preview=getSnapshotCwvDashboard(db,input.snapshotId||null);
+    if(!preview.snapshotId){
+     sendJson(res,400,{error:'Run a site crawl first before importing Core Web Vitals metrics onto snapshot URLs.'});
+     return;
+    }
+    let parsedRows;
+    try{
+     parsedRows=parseCwvCsv(input.csvText,{origin:preview.origin,strategy:input.strategy});
+    }catch(err){
+     sendJson(res,400,{error:String(err?.message||'Invalid CWV CSV payload.')});
+     return;
+    }
+    const saved=saveSnapshotCwvMetrics(db,preview.snapshotId,parsedRows);
+    const nextReport=getSnapshotCwvDashboard(db,saved.snapshotId);
+    sendJson(res,200,{ok:true,importedCount:saved.savedRows,...nextReport});
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/workspace/cwv/batch'){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Live batch CrUX / PSI checks require --allow-network.'});
+     return;
+    }
+    const rawBody=await readJsonBody(req);
+    const input=cwvBatchAuditSchema.parse(rawBody);
+    const preview=getSnapshotCwvDashboard(db,input.snapshotId||null);
+    if(!preview.snapshotId){
+     sendJson(res,400,{error:'Run a site crawl first before running batch CrUX / PSI checks.'});
+     return;
+    }
+    let targetUrls=Array.isArray(input.urls)?input.urls:[];
+    if(targetUrls.length===0){
+     const snap=getSnapshot(db,preview.snapshotId);
+     targetUrls=(snap?.pages||[]).filter(p=>Number(p.status)===200).slice(0,8).map(p=>p.url);
+    }
+    if(targetUrls.length===0){
+     sendJson(res,400,{error:'No HTTP 200 URLs available to audit for this snapshot.'});
+     return;
+    }
+    const collected=[];
+    const failures=[];
+    const storedPsiBatch=getWorkspaceIntegrationRaw(db,'psi');
+    const resolvedPsiKey=input.apiKey||storedPsiBatch?.apiKey||'';
+    for(const u of targetUrls){
+     try{
+      await assertSafePublicUrl(u,{...(lookupAll?{lookupAll}:{}),requireOrigin:false});
+      const cwv=await auditFieldCwv({
+       url:u,
+       strategy:input.strategy,
+       allowNetwork:true,
+       ...(resolvedPsiKey?{apiKey:resolvedPsiKey}:{})
+      },{
+       ...(fetchImpl?{fetchImpl}:{}),
+       ...(lookupAll?{lookupAll}:{})
+      });
+      const lcpVal=(cwv.field?.lcpMs?.percentile??cwv.lab?.lcpMs)??null;
+      const inpVal=cwv.field?.inpMs?.percentile??null;
+      const clsVal=((cwv.field?.cls?.value??cwv.field?.cls?.percentile)??cwv.lab?.cls)??null;
+      const fcpVal=(cwv.field?.fcpMs?.percentile??cwv.lab?.fcpMs)??null;
+      const ttfbVal=cwv.field?.ttfbMs?.percentile??null;
+      collected.push({
+       url:cwv.url,
+       strategy:input.strategy,
+       source:(cwv.dataSources||[]).join('+')||'psi',
+       perfScore:cwv.lab?.performanceScore??null,
+       lcpMs:lcpVal,
+       inpMs:inpVal,
+       cls:clsVal,
+       fcpMs:fcpVal,
+       ttfbMs:ttfbVal,
+       overallStatus:classifyCwvStatus({lcpMs:lcpVal,inpMs:inpVal,cls:clsVal}).overall
+      });
+     }catch(err){
+      failures.push({url:u,error:String(err?.message||'PSI/CrUX lookup failed')});
+     }
+    }
+    if(collected.length===0){
+     sendJson(res,400,{error:failures[0]?.error||'Live CrUX / PSI batch checks failed.',failures});
+     return;
+    }
+    const saved=saveSnapshotCwvMetrics(db,preview.snapshotId,collected);
+    const nextReport=getSnapshotCwvDashboard(db,saved.snapshotId);
+    sendJson(res,200,{ok:true,importedCount:saved.savedRows,failures,...nextReport});
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/workspace/cwv/history'){
+    const rawBody=await readJsonBody(req);
+    const storedPsi=getWorkspaceIntegrationRaw(db,'psi');
+    if(!rawBody?.cruxHistoryResponse&&!allowNetwork){
+     sendJson(res,403,{error:'Live 25-week CrUX history requires --allow-network.'});
+     return;
+    }
+    const payloadInput={
+     ...(rawBody&&typeof rawBody==='object'?rawBody:{}),
+     allowNetwork:rawBody?.cruxHistoryResponse?false:allowNetwork,
+     ...(!rawBody?.apiKey&&storedPsi?.apiKey?{apiKey:storedPsi.apiKey}:{})
+    };
+    const parsedInput=cruxHistorySchema.parse(payloadInput);
+    try{
+     const hist=await fetchCruxHistory(parsedInput,{
+      ...(fetchImpl?{fetchImpl}:{}),
+      ...(lookupAll?{lookupAll}:{})
+     });
+     sendJson(res,200,hist);
+    }catch(err){
+     if(err instanceof z.ZodError)throw err;
+     sendJson(res,400,{error:String(err?.message||'CrUX 25-week history lookup failed.')});
+    }
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/workspace/sitemap-diff'){
+    const rawBody=await readJsonBody(req,4194304);
+    const input=sitemapDiffSchema.parse(rawBody);
+    const snaps=listSnapshots(db);
+    const targetSnap=input.snapshotId
+     ?getSnapshot(db,input.snapshotId)
+     :(snaps[0]?getSnapshot(db,snaps[0].id):null);
+    if(!targetSnap){
+     sendJson(res,400,{error:'Run a site crawl first before comparing a sitemap against crawled URLs.'});
+     return;
+    }
+    let xmlText=String(input.sitemapXml||'').trim();
+    if(!xmlText&&input.sitemapUrl){
+     if(!allowNetwork){
+      sendJson(res,403,{error:'Fetching live sitemap.xml URLs requires --allow-network. Paste XML content for offline diff.'});
+      return;
+     }
+     try{
+      const fetched=await safeFetchPage(input.sitemapUrl,{
+       ...(fetchImpl?{fetchImpl}:{}),
+       ...(lookupAll?{lookupAll}:{}),
+       maxBytes:4194304
+      });
+      if(Number(fetched.status)>=400){
+       sendJson(res,400,{error:`Sitemap URL returned HTTP ${fetched.status}.`});
+       return;
+      }
+      xmlText=String(fetched.text||'').trim();
+     }catch(err){
+      sendJson(res,400,{error:String(err?.message||'Failed to fetch sitemap URL.')});
+      return;
+     }
+    }
+    let parsedSitemap;
+    try{
+     parsedSitemap=parseSitemapXmlUrls(xmlText);
+    }catch(err){
+     sendJson(res,400,{error:String(err?.message||'Invalid Sitemap XML payload.')});
+     return;
+    }
+    const origin=targetSnap.origin||(targetSnap.start_url?new URL(targetSnap.start_url).origin:'');
+    const diff=diffSitemapAgainstCrawl({origin,sitemapUrls:parsedSitemap.urls,crawlNodes:targetSnap.pages||[]});
+    sendJson(res,200,{ok:true,snapshotId:Number(targetSnap.id),isSitemapIndex:parsedSitemap.isSitemapIndex,...diff});
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/workspace/indexnow'){
+    const rawBody=await readJsonBody(req);
+    const input=indexNowPushUiSchema.parse(rawBody);
+    const offlineLookup=!allowNetwork&&!lookupAll?(async()=>[{address:'93.184.216.34',family:4}]):lookupAll;
+    try{
+     const epUrl=new URL(input.endpoint);
+     if(epUrl.protocol!=='https:')throw Error('IndexNow endpoint must use HTTPS.');
+     await assertSafePublicUrl(input.endpoint,{...(offlineLookup?{lookupAll:offlineLookup}:{}),requireOrigin:false});
+     const hostLower=input.host.toLowerCase();
+     for(const u of input.urls){
+      const parsedU=new URL(u);
+      if(parsedU.hostname.toLowerCase()!==hostLower){
+       throw Error(`IndexNow URL "${u}" hostname does not match host "${input.host}".`);
+      }
+      await assertSafePublicUrl(u,{...(offlineLookup?{lookupAll:offlineLookup}:{}),requireOrigin:false});
+     }
+     if(input.keyLocation){
+      await assertSafePublicUrl(input.keyLocation,{...(offlineLookup?{lookupAll:offlineLookup}:{}),requireOrigin:false});
+     }
+    }catch(err){
+     sendJson(res,400,{error:String(err?.message||'Invalid IndexNow submission payload.')});
+     return;
+    }
+    if(!allowNetwork){
+     sendJson(res,200,{
+      ok:true,
+      dryRun:true,
+      host:input.host,
+      endpoint:input.endpoint,
+      submittedUrls:input.urls.length,
+      previewUrls:input.urls,
+      message:'Offline dry-run ready. Start UI with --allow-network to submit URLs live to IndexNow.'
+     });
+     return;
+    }
+    try{
+     const pushed=await pushIndexNow({...input,allowNetwork:true},{...(fetchImpl?{fetchImpl}:{}),...(lookupAll?{lookupAll}:{})});
+     sendJson(res,200,{dryRun:false,...pushed});
+    }catch(err){
+     sendJson(res,400,{error:String(err?.message||'IndexNow submission failed.')});
+    }
+    return;
+   }
+
+   if(method==='GET'&&pathname==='/api/ranks/projects'){
+    sendJson(res,200,{projects:listRankProjects(db)});
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/ranks/projects'){
+    const rawBody=await readJsonBody(req);
+    const parsed=rankProjectCreateSchema.parse(rawBody);
+    try{
+     const offlineLookup=!allowNetwork&&!lookupAll?(async()=>[{address:'93.184.216.34',family:4}]):lookupAll;
+     await assertSafePublicUrl(parsed.origin,{...(offlineLookup?{lookupAll:offlineLookup}:{})});
+    }catch(err){
+     sendJson(res,400,{error:String(err?.message||'Invalid rank project origin URL.')});
+     return;
+    }
+    const created=createRankProject(db,parsed);
+    sendJson(res,201,{project:created});
+    return;
+   }
+
+   const rankKwDelMatch=pathname.match(/^\/api\/ranks\/projects\/([^/]+)\/keywords\/([^/]+)$/);
+   if(method==='DELETE'&&rankKwDelMatch){
+    const projectId=parsePositiveId(rankKwDelMatch[1]);
+    const kwId=parsePositiveId(rankKwDelMatch[2]);
+    if(!projectId||!kwId){sendJson(res,400,{error:'Invalid project or keyword id.'});return;}
+    const del=deleteRankKeyword(db,projectId,kwId);
+    if(!del.deleted){sendJson(res,404,{error:`Keyword #${kwId} not found.`});return;}
+    sendJson(res,200,{...del,report:getRankProjectReport(db,projectId)});
+    return;
+   }
+
+   const rankReportMatch=pathname.match(/^\/api\/ranks\/projects\/([^/]+)\/report$/);
+   if(method==='GET'&&rankReportMatch){
+    const projectId=parsePositiveId(rankReportMatch[1]);
+    if(!projectId){sendJson(res,400,{error:'Invalid rank project id.'});return;}
+    const daysParam=parsedUrl.searchParams.get('days');
+    const daysNum=daysParam?Math.max(3,Math.min(365,Math.trunc(Number(daysParam)||90))):90;
+    const report=getRankProjectReport(db,projectId,{days:daysNum});
+    if(!report){sendJson(res,404,{error:`Rank project #${projectId} not found.`});return;}
+    sendJson(res,200,report);
+    return;
+   }
+
+   const rankKwMatch=pathname.match(/^\/api\/ranks\/projects\/([^/]+)\/keywords$/);
+   if(method==='POST'&&rankKwMatch){
+    const projectId=parsePositiveId(rankKwMatch[1]);
+    if(!projectId){sendJson(res,400,{error:'Invalid rank project id.'});return;}
+    const rawBody=await readJsonBody(req,524288);
+    const parsed=rankKeywordsUpsertSchema.parse(rawBody);
+    const resUpsert=upsertRankKeywords(db,projectId,parsed.keywords);
+    if(!resUpsert){sendJson(res,404,{error:`Rank project #${projectId} not found.`});return;}
+    sendJson(res,200,{ok:true,...resUpsert,report:getRankProjectReport(db,projectId)});
+    return;
+   }
+
+   const rankImportMatch=pathname.match(/^\/api\/ranks\/projects\/([^/]+)\/import$/);
+   if(method==='POST'&&rankImportMatch){
+    const projectId=parsePositiveId(rankImportMatch[1]);
+    if(!projectId){sendJson(res,400,{error:'Invalid rank project id.'});return;}
+    const project=getRankProject(db,projectId);
+    if(!project){sendJson(res,404,{error:`Rank project #${projectId} not found.`});return;}
+    const rawBody=await readJsonBody(req,4194304);
+    const input=rankImportSchema.parse(rawBody);
+    let entries;
+    try{
+     entries=parseRankImportPayload({
+      format:input.format,
+      checkDate:input.checkDate,
+      csvText:input.csvText,
+      serpJson:input.serpJson,
+      targetHost:project.targetHost,
+      origin:project.origin
+     });
+    }catch(err){
+     sendJson(res,400,{error:String(err?.message||'Invalid rank import payload.')});
+     return;
+    }
+    const saved=saveRankSnapshots(db,projectId,entries,{autoCreateKeywords:true});
+    const report=getRankProjectReport(db,projectId);
+    sendJson(res,200,{ok:true,importedCount:saved.savedSnapshots,createdKeywords:saved.createdKeywords,report});
+    return;
+   }
+
+   const rankSyncMatch=pathname.match(/^\/api\/ranks\/projects\/([^/]+)\/sync-gsc$/);
+   if(method==='POST'&&rankSyncMatch){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Live GSC rank sync requires --allow-network.'});
+     return;
+    }
+    const projectId=parsePositiveId(rankSyncMatch[1]);
+    if(!projectId){sendJson(res,400,{error:'Invalid rank project id.'});return;}
+    const project=getRankProject(db,projectId);
+    if(!project){sendJson(res,404,{error:`Rank project #${projectId} not found.`});return;}
+    const rawBody=await readJsonBody(req,65536);
+    const input=rankSyncGscSchema.parse(rawBody);
+    const token=await resolveGoogleApiToken(res,input,'https://www.googleapis.com/auth/webmasters.readonly');
+    if(!token)return;
+
+    let gscOut;
+    try{
+     gscOut=await fetchGscDailyRanks({
+      token,
+      property:input.gscProperty,
+      origin:project.origin,
+      days:input.days,
+      rowLimit:input.rowLimit
+     },{...(fetchImpl?{fetchImpl}:{})});
+    }catch(err){
+     sendJson(res,502,{error:String(err?.message||'Google Search Console rank sync failed.')});
+     return;
+    }
+
+    const currentReport=getRankProjectReport(db,projectId,{days:input.days});
+    const trackedSet=new Set((currentReport?.keywords||[]).map(k=>k.keyword.toLowerCase()));
+    let addedKeywords=0;
+    if(input.autoDiscover&&trackedSet.size<input.maxKeywords){
+     const toAdd=[];
+     for(const item of gscOut.discoveredKeywords){
+      if(trackedSet.has(item.keyword))continue;
+      toAdd.push({keyword:item.keyword,targetUrl:item.targetUrl,tag:'gsc-top'});
+      trackedSet.add(item.keyword);
+      if(trackedSet.size>=input.maxKeywords)break;
+     }
+     if(toAdd.length>0){
+      const up=upsertRankKeywords(db,projectId,toAdd);
+      addedKeywords=up?.upserted||toAdd.length;
+     }
+    }
+
+    const entriesToSave=gscOut.dailyEntries.filter(e=>trackedSet.has(e.keyword));
+    const saved=saveRankSnapshots(db,projectId,entriesToSave,{autoCreateKeywords:false});
+    const report=getRankProjectReport(db,projectId,{days:input.days});
+    sendJson(res,200,{
+     ok:true,
+     synced:{
+      gscProperty:gscOut.property,
+      accessibleProperties:gscOut.accessibleProperties,
+      startDate:gscOut.startDate,
+      endDate:gscOut.endDate,
+      rawRowCount:gscOut.rawRowCount,
+      savedSnapshots:saved?.savedSnapshots||0,
+      discoveredKeywords:addedKeywords
+     },
+     report
+    });
+    return;
+   }
+
+   const rankProjDelMatch=pathname.match(/^\/api\/ranks\/projects\/([^/]+)$/);
+   if(method==='DELETE'&&rankProjDelMatch){
+    const projectId=parsePositiveId(rankProjDelMatch[1]);
+    if(!projectId){sendJson(res,400,{error:'Invalid rank project id.'});return;}
+    const del=deleteRankProject(db,projectId);
+    if(!del.deleted){sendJson(res,404,{error:`Rank project #${projectId} not found.`});return;}
+    sendJson(res,200,del);
     return;
    }
 
@@ -800,6 +1848,367 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
      ...(lookupAll?{lookupAll}:{})
     });
     sendJson(res,200,out);
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/bridge/handoff'){
+    if(isAllowedExtOrigin(reqOrigin)){
+     res.setHeader('Access-Control-Allow-Origin',reqOrigin);
+     res.setHeader('Vary','Origin');
+    }
+    const rawBody=await readJsonBody(req,65536);
+    const parsed=extensionHandoffSchema.parse(rawBody);
+    pruneHandoffs();
+    const handoffId=randomBytes(16).toString('hex');
+    pendingHandoffs.set(handoffId,{
+     ...parsed,
+     createdAt:Date.now()
+    });
+    sendJson(res,200,{
+     ok:true,
+     handoffId,
+     mode:parsed.mode,
+     workbenchUrl:`${allowedOrigin}/?handoff=${handoffId}`
+    });
+    return;
+   }
+
+   const bridgeGetMatch=pathname.match(/^\/api\/bridge\/handoff\/([a-f0-9]{32})$/);
+   if(method==='GET'&&bridgeGetMatch){
+    pruneHandoffs();
+    const entry=pendingHandoffs.get(bridgeGetMatch[1]);
+    if(!entry){
+     sendJson(res,404,{error:'Handoff payload not found or expired.'});
+     return;
+    }
+    pendingHandoffs.delete(bridgeGetMatch[1]);
+    sendJson(res,200,{ok:true,handoff:entry});
+    return;
+   }
+
+   if(method==='GET'&&pathname==='/api/auth/google/status'){
+    sendJson(res,200,{
+     ok:true,
+     allowNetwork,
+     redirectUri:`${allowedOrigin}/oauth/google/callback`,
+     defaultScopes:GOOGLE_SEO_SCOPES,
+     ...getGoogleOAuthStatusMasked(db)
+    });
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/auth/google/config'){
+    const rawBody=await readJsonBody(req);
+    const parsed=googleOAuthConfigSchema.parse(rawBody);
+    const status=saveGoogleOAuthConfig(db,parsed);
+    sendJson(res,200,{
+     ok:true,
+     allowNetwork,
+     redirectUri:`${allowedOrigin}/oauth/google/callback`,
+     defaultScopes:GOOGLE_SEO_SCOPES,
+     ...status
+    });
+    return;
+   }
+
+   if(method==='DELETE'&&pathname==='/api/auth/google'){
+    const keepConfig=sp.get('keepConfig')==='1'||sp.get('keepConfig')==='true';
+    const del=deleteGoogleOAuthData(db,{keepConfig});
+    pendingOAuthStates.clear();
+    sendJson(res,200,{
+     ok:true,
+     allowNetwork,
+     redirectUri:`${allowedOrigin}/oauth/google/callback`,
+     ...del,
+     ...getGoogleOAuthStatusMasked(db)
+    });
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/auth/google/start'){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Google OAuth sign-in requires live network mode.'});
+     return;
+    }
+    const rawBody=await readJsonBody(req);
+    if(rawBody&&String(rawBody.clientId||'').trim()){
+     const parsed=googleOAuthConfigSchema.parse(rawBody);
+     saveGoogleOAuthConfig(db,parsed);
+    }
+    const cfg=getGoogleOAuthConfigRaw(db);
+    if(!cfg?.clientId){
+     sendJson(res,400,{error:'Save a Google OAuth Desktop/Web Client ID first.'});
+     return;
+    }
+    pruneOAuthStates();
+    const {codeVerifier,codeChallenge}=createPkcePair();
+    const state=createOAuthState();
+    const redirectUri=`${allowedOrigin}/oauth/google/callback`;
+    const scopes=cfg.scopes?.length?cfg.scopes:GOOGLE_SEO_SCOPES;
+    pendingOAuthStates.set(state,{
+     codeVerifier,
+     redirectUri,
+     clientId:cfg.clientId,
+     clientSecret:cfg.clientSecret,
+     scopes,
+     createdAt:Date.now()
+    });
+    const authUrl=buildGoogleAuthUrl({
+     clientId:cfg.clientId,
+     redirectUri,
+     state,
+     codeChallenge,
+     scopes
+    });
+    sendJson(res,200,{ok:true,authUrl,state,redirectUri});
+    return;
+   }
+
+   if(method==='GET'&&pathname==='/oauth/google/callback'){
+    const escOAuth=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const renderOAuthHtml=(titleText,bodyText,okFlag)=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escOAuth(titleText)}</title>${okFlag?'<meta http-equiv="refresh" content="2;url=/?tab=traffic">':''}<style>body{font-family:system-ui,-apple-system,sans-serif;background:#0b101b;color:#e5e7eb;display:grid;place-items:center;min-height:100vh;margin:0}main{max-width:480px;padding:28px;border:1px solid #263148;border-radius:14px;background:#111827}h1{margin:0 0 10px;font-size:18px;color:${okFlag?'#34d399':'#f87171'}}p{margin:0 0 18px;line-height:1.5;color:#cbd5e1;font-size:14px}a{display:inline-block;padding:10px 16px;border-radius:8px;background:#10b981;color:#052e16;font-weight:700;text-decoration:none;font-size:13px}</style></head><body><main><h1>${escOAuth(titleText)}</h1><p>${escOAuth(bodyText)}</p><a href="/?tab=traffic">Return to Reproleaf Workbench</a></main></body></html>`;
+    const sendOAuthHtml=(statusCode,titleText,bodyText,okFlag)=>{
+     res.writeHead(statusCode,{
+      'Content-Type':'text/html; charset=utf-8',
+      'Content-Security-Policy':htmlCsp
+     });
+     res.end(renderOAuthHtml(titleText,bodyText,okFlag));
+    };
+    const state=String(sp.get('state')||'').trim();
+    const oauthErr=String(sp.get('error')||'').trim();
+    if(oauthErr){
+     if(state)pendingOAuthStates.delete(state);
+     sendOAuthHtml(400,'Google OAuth Cancelled',`Google returned: ${oauthErr}. Close this tab or return to Reproleaf Workbench.`,false);
+     return;
+    }
+    const code=String(sp.get('code')||'').trim();
+    pruneOAuthStates();
+    const entry=state?pendingOAuthStates.get(state):null;
+    if(state)pendingOAuthStates.delete(state);
+    if(!entry||!code){
+     sendOAuthHtml(400,'Invalid OAuth Callback','Missing or expired OAuth state/code. Restart Google connection from Reproleaf Traffic tab.',false);
+     return;
+    }
+    try{
+     const tokens=await exchangeGoogleAuthCode({
+      code,
+      clientId:entry.clientId,
+      clientSecret:entry.clientSecret,
+      redirectUri:entry.redirectUri,
+      codeVerifier:entry.codeVerifier
+     },{
+      ...(fetchImpl?{fetchImpl}:{}),
+      ...(lookupAll?{lookupAll}:{})
+     });
+     saveGoogleOAuthToken(db,tokens);
+     sendOAuthHtml(200,'Google Account Connected','Search Console & GA4 OAuth tokens saved in local SQLite vault. Redirecting back to Reproleaf Workbench...',true);
+    }catch(err){
+     sendOAuthHtml(502,'Google OAuth Exchange Failed',String(err?.message||'Failed to exchange OAuth code.'),false);
+    }
+    return;
+   }
+
+   if(method==='GET'&&pathname==='/api/intel/providers'){
+    sendJson(res,200,{ok:true,allowNetwork,...listWorkspaceIntegrationsMasked(db)});
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/intel/providers'){
+    const rawBody=await readJsonBody(req);
+    const parsed=providerSaveSchema.parse(rawBody);
+    saveWorkspaceIntegration(db,parsed.provider,parsed);
+    sendJson(res,200,{ok:true,savedProvider:parsed.provider,...listWorkspaceIntegrationsMasked(db)});
+    return;
+   }
+
+   const intelDelMatch=pathname.match(/^\/api\/intel\/providers\/([a-z0-9-]+)$/);
+   if(method==='DELETE'&&intelDelMatch){
+    const providerId=intelDelMatch[1];
+    if(!INTEL_PROVIDER_IDS.includes(providerId)){
+     sendJson(res,404,{error:`Unknown provider "${providerId}".`});
+     return;
+    }
+    const del=deleteWorkspaceIntegration(db,providerId);
+    sendJson(res,200,{ok:true,deletedProvider:providerId,deleted:del.deleted,...listWorkspaceIntegrationsMasked(db)});
+    return;
+   }
+
+   if(method==='GET'&&pathname==='/api/intel/site-explorer/status'){
+    const creds=resolveManagedCredentials(db);
+    const budget=getBudgetSettings(db);
+    const spend=getMonthlyApiSpend(db,'dataforseo');
+    const remainingUsd=Math.max(0,Number((budget.monthlyCapUsd-spend.spentUsd).toFixed(4)));
+    sendJson(res,200,{
+     ok:true,
+     allowNetwork,
+     configuredProviders:{
+      dataforseo:Boolean(creds.dataforseo?.login&&creds.dataforseo?.password),
+      openpagerank:Boolean(creds.openpagerank?.apiKey)
+     },
+     budget:{
+      ...budget,
+      monthlySpentUsd:spend.spentUsd,
+      remainingUsd,
+      callsCount:spend.callsCount,
+      monthKey:spend.monthKey
+     },
+     recentCachedDomains:listCachedSiteExplorerDomains(db,20)
+    });
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/intel/budget'){
+    const rawBody=await readJsonBody(req);
+    const parsed=budgetUpdateSchema.parse(rawBody);
+    const savedBudget=saveBudgetSettings(db,parsed);
+    const creds=resolveManagedCredentials(db);
+    const spend=getMonthlyApiSpend(db,'dataforseo');
+    const remainingUsd=Math.max(0,Number((savedBudget.monthlyCapUsd-spend.spentUsd).toFixed(4)));
+    sendJson(res,200,{
+     ok:true,
+     allowNetwork,
+     configuredProviders:{
+      dataforseo:Boolean(creds.dataforseo?.login&&creds.dataforseo?.password),
+      openpagerank:Boolean(creds.openpagerank?.apiKey)
+     },
+     budget:{
+      ...savedBudget,
+      monthlySpentUsd:spend.spentUsd,
+      remainingUsd,
+      callsCount:spend.callsCount,
+      monthKey:spend.monthKey
+     },
+     recentCachedDomains:listCachedSiteExplorerDomains(db,20)
+    });
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/intel/site-explorer'){
+    const rawBody=await readJsonBody(req);
+    const creds=resolveManagedCredentials(db);
+    try{
+     const out=await runSiteExplorer(rawBody,{
+      db,
+      credentials:creds,
+      allowNetwork,
+      ...(fetchImpl?{fetchImpl}:{}),
+      ...(lookupAll?{lookupAll}:{})
+     });
+     if(!allowNetwork&&out.cache.hits===0&&out.sourcesUsed.length===0){
+      sendJson(res,403,{error:'Live Site Explorer requires --allow-network unless a cached domain snapshot exists.'});
+      return;
+     }
+     sendJson(res,200,{
+      ...out,
+      recentCachedDomains:listCachedSiteExplorerDomains(db,20)
+     });
+    }catch(err){
+     if(err instanceof z.ZodError)throw err;
+     sendJson(res,400,{error:String(err?.message||'Site Explorer lookup failed.')});
+    }
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/intel/live-search'){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Live search requires --allow-network.'});
+     return;
+    }
+    const rawBody=await readJsonBody(req);
+    const creds=resolveManagedCredentials(db);
+    try{
+     const out=await runLiveSearch(rawBody,{
+      credentials:creds,
+      db,
+      ...(fetchImpl?{fetchImpl}:{}),
+      ...(waitImpl?{waitImpl}:{})
+     });
+     sendJson(res,200,out);
+    }catch(err){
+     if(err instanceof z.ZodError)throw err;
+     sendJson(res,400,{error:String(err?.message||'Live search failed.')});
+    }
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/intel/domain'){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Open domain intelligence requires --allow-network.'});
+     return;
+    }
+    const rawBody=await readJsonBody(req);
+    const creds=resolveManagedCredentials(db);
+    try{
+     const out=await runDomainOpenIntel(rawBody,{
+      credentials:creds,
+      ...(fetchImpl?{fetchImpl}:{}),
+      ...(lookupAll?{lookupAll}:{})
+     });
+     sendJson(res,200,out);
+    }catch(err){
+     if(err instanceof z.ZodError)throw err;
+     sendJson(res,400,{error:String(err?.message||'Domain intelligence lookup failed.')});
+    }
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/intel/bot-parity'){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Live AI-crawler parity diff requires --allow-network.'});
+     return;
+    }
+    const rawBody=await readJsonBody(req);
+    try{
+     const out=await runBotParityDiff(rawBody,{
+      ...(fetchImpl?{fetchImpl}:{}),
+      ...(lookupAll?{lookupAll}:{})
+     });
+     sendJson(res,200,out);
+    }catch(err){
+     if(err instanceof z.ZodError)throw err;
+     sendJson(res,400,{error:String(err?.message||'AI-crawler parity check failed.')});
+    }
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/intel/infra'){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Infrastructure DNS/RDAP/CT audit requires --allow-network.'});
+     return;
+    }
+    const rawBody=await readJsonBody(req);
+    try{
+     const out=await runInfraAudit(rawBody,{
+      ...(fetchImpl?{fetchImpl}:{}),
+      ...(lookupAll?{lookupAll}:{}),
+      ...(dnsImpl?{dnsImpl}:{})
+     });
+     sendJson(res,200,out);
+    }catch(err){
+     if(err instanceof z.ZodError)throw err;
+     sendJson(res,400,{error:String(err?.message||'Infrastructure audit failed.')});
+    }
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/intel/keywords-volumes'){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Live keyword volumes require --allow-network.'});
+     return;
+    }
+    const rawBody=await readJsonBody(req);
+    const creds=resolveManagedCredentials(db);
+    try{
+     const out=await runKeywordVolumesByok(rawBody,{
+      credentials:creds,
+      db,
+      ...(fetchImpl?{fetchImpl}:{})
+     });
+     sendJson(res,200,out);
+    }catch(err){
+     if(err instanceof z.ZodError)throw err;
+     sendJson(res,400,{error:String(err?.message||'Keyword volumes lookup failed.')});
+    }
     return;
    }
 

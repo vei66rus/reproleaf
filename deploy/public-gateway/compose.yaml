@@ -1,7 +1,7 @@
 name: reproleaf-gateway
 services:
   gateway:
-    image: reproleaf-public-gateway:0.7.1
+    image: reproleaf-public-gateway:2.3.1
     pull_policy: never
     build:
       context: ../..
