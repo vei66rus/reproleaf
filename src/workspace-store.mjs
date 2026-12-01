@@ -69,6 +69,36 @@ export async function openWorkspaceDb(projectDir=process.cwd()){
    status TEXT NOT NULL DEFAULT 'open'
   );
   CREATE INDEX IF NOT EXISTS idx_findings_snapshot ON findings(snapshot_id, status);
+  CREATE TABLE IF NOT EXISTS watch_monitors (
+   id INTEGER PRIMARY KEY AUTOINCREMENT,
+   name TEXT NOT NULL,
+   origin TEXT NOT NULL,
+   routes_json TEXT NOT NULL,
+   interval_minutes INTEGER NOT NULL DEFAULT 60,
+   check_robots INTEGER NOT NULL DEFAULT 1,
+   check_llms_txt INTEGER NOT NULL DEFAULT 1,
+   expect_indexable INTEGER NOT NULL DEFAULT 1,
+   max_ttfb_ms INTEGER NOT NULL DEFAULT 2000,
+   alert_channel TEXT NOT NULL DEFAULT 'none',
+   alert_target TEXT NOT NULL DEFAULT '',
+   enabled INTEGER NOT NULL DEFAULT 1,
+   created_at TEXT NOT NULL,
+   last_run_at TEXT,
+   last_status TEXT
+  );
+  CREATE TABLE IF NOT EXISTS watch_runs (
+   id INTEGER PRIMARY KEY AUTOINCREMENT,
+   monitor_id INTEGER NOT NULL REFERENCES watch_monitors(id) ON DELETE CASCADE,
+   created_at TEXT NOT NULL,
+   ok INTEGER NOT NULL,
+   checked_routes INTEGER NOT NULL,
+   errors INTEGER NOT NULL,
+   warnings INTEGER NOT NULL,
+   changes_count INTEGER NOT NULL DEFAULT 0,
+   alert_sent INTEGER NOT NULL DEFAULT 0,
+   summary_json TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_watch_runs_monitor ON watch_runs(monitor_id, id DESC);
  `);
  const existingCols=new Set(db.prepare('PRAGMA table_info(url_nodes)').all().map(c=>c.name));
  if(!existingCols.has('description'))db.exec("ALTER TABLE url_nodes ADD COLUMN description TEXT NOT NULL DEFAULT ''");
@@ -835,12 +865,183 @@ export function getSnapshotArchitecture(db,snapshotId){
    linkOpportunityCount:linkOpportunities.length,
    nearDuplicateClusterCount:Array.isArray(nearDuplicates.clusters)?nearDuplicates.clusters.length:0
   },
-  brokenInternalLinks,
-  redirectedInternalLinks,
-  redirectPages,
-  duplicateTitles,
-  duplicateH1s,
-  linkOpportunities,
-  nearDuplicates
+ brokenInternalLinks,
+ redirectedInternalLinks,
+ redirectPages,
+ duplicateTitles,
+ duplicateH1s,
+ linkOpportunities,
+ nearDuplicates
  };
+}
+
+function maskAlertTarget(channel,raw){
+ const val=String(raw||'').trim();
+ if(!val||channel==='none')return '';
+ if(channel==='telegram'){
+  if(val.length<=4)return '***';
+  return `***${val.slice(-4)}`;
+ }
+ try{
+  const u=new URL(val);
+  const pathTail=u.pathname.length>12?`/...${u.pathname.slice(-6)}`:u.pathname;
+  return `${u.origin}${pathTail}`;
+ }catch{
+  return '***';
+ }
+}
+
+function mapWatchMonitorRow(row){
+ if(!row)return null;
+ let routes=['/'];
+ try{
+  const parsed=JSON.parse(row.routes_json||'["/"]');
+  if(Array.isArray(parsed)&&parsed.length>0)routes=parsed.map(r=>String(r));
+ }catch{}
+ return {
+  id:Number(row.id),
+  name:String(row.name||''),
+  origin:String(row.origin||''),
+  routes,
+  intervalMinutes:Number(row.interval_minutes??60),
+  checkRobots:Boolean(row.check_robots),
+  checkLlmsTxt:Boolean(row.check_llms_txt),
+  expectIndexable:Boolean(row.expect_indexable),
+  maxTtfbMs:Number(row.max_ttfb_ms??2000),
+  alertChannel:String(row.alert_channel||'none'),
+  alertTarget:String(row.alert_target||''),
+  alertTargetMasked:maskAlertTarget(row.alert_channel,row.alert_target),
+  enabled:Boolean(row.enabled),
+  createdAt:String(row.created_at||''),
+  lastRunAt:row.last_run_at?String(row.last_run_at):null,
+  lastStatus:row.last_status?String(row.last_status):null
+ };
+}
+
+function parseWatchRunRow(row){
+ if(!row)return null;
+ let payload={};
+ try{payload=JSON.parse(row.summary_json||'{}');}catch{}
+ return {
+  id:Number(row.id),
+  monitorId:Number(row.monitor_id),
+  createdAt:String(row.created_at||''),
+  ok:Boolean(row.ok),
+  checkedRoutes:Number(row.checked_routes??0),
+  errors:Number(row.errors??0),
+  warnings:Number(row.warnings??0),
+  changesCount:Number(row.changes_count??0),
+  alertSent:Boolean(row.alert_sent),
+  run:payload.run||null,
+  diff:payload.diff||null,
+  alertResult:payload.alertResult||null
+ };
+}
+
+export function createWatchMonitor(db,cfg){
+ const origin=new URL(String(cfg.origin)).origin;
+ const routes=(Array.isArray(cfg.routes)&&cfg.routes.length?cfg.routes:['/']).slice(0,30).map(r=>String(r).trim()).filter(Boolean);
+ const createdAt=cfg.createdAt||new Date().toISOString();
+ const name=String(cfg.name||'').trim()||origin;
+ const res=db.prepare(`
+  INSERT INTO watch_monitors (name, origin, routes_json, interval_minutes, check_robots, check_llms_txt, expect_indexable, max_ttfb_ms, alert_channel, alert_target, enabled, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ `).run(
+  name,
+  origin,
+  JSON.stringify(routes.length?routes:['/']),
+  Math.max(1,Math.min(10080,Math.trunc(Number(cfg.intervalMinutes??60)))),
+  cfg.checkRobots===false?0:1,
+  cfg.checkLlmsTxt===false?0:1,
+  cfg.expectIndexable===false?0:1,
+  Math.max(100,Math.min(30000,Math.trunc(Number(cfg.maxTtfbMs??2000)))),
+  String(cfg.alertChannel||'none'),
+  String(cfg.alertTarget||''),
+  cfg.enabled===false?0:1,
+  createdAt
+ );
+ return getWatchMonitor(db,Number(res.lastInsertRowid));
+}
+
+export function listWatchMonitors(db){
+ return db.prepare('SELECT * FROM watch_monitors ORDER BY id DESC').all().map(mapWatchMonitorRow);
+}
+
+export function getWatchMonitor(db,id){
+ const row=db.prepare('SELECT * FROM watch_monitors WHERE id = ?').get(Number(id));
+ return mapWatchMonitorRow(row);
+}
+
+export function updateWatchMonitor(db,id,patch){
+ const existing=getWatchMonitor(db,id);
+ if(!existing)return null;
+ const nextRoutes=Array.isArray(patch.routes)&&patch.routes.length>0?patch.routes.slice(0,30).map(r=>String(r).trim()).filter(Boolean):existing.routes;
+ db.prepare(`
+  UPDATE watch_monitors
+  SET name = ?, routes_json = ?, interval_minutes = ?, check_robots = ?, check_llms_txt = ?, expect_indexable = ?, max_ttfb_ms = ?, alert_channel = ?, alert_target = ?, enabled = ?
+  WHERE id = ?
+ `).run(
+  patch.name!==undefined?(String(patch.name).trim()||existing.origin):existing.name,
+  JSON.stringify(nextRoutes.length?nextRoutes:existing.routes),
+  patch.intervalMinutes!==undefined?Math.max(1,Math.min(10080,Math.trunc(Number(patch.intervalMinutes)))):existing.intervalMinutes,
+  patch.checkRobots!==undefined?(patch.checkRobots?1:0):(existing.checkRobots?1:0),
+  patch.checkLlmsTxt!==undefined?(patch.checkLlmsTxt?1:0):(existing.checkLlmsTxt?1:0),
+  patch.expectIndexable!==undefined?(patch.expectIndexable?1:0):(existing.expectIndexable?1:0),
+  patch.maxTtfbMs!==undefined?Math.max(100,Math.min(30000,Math.trunc(Number(patch.maxTtfbMs)))):existing.maxTtfbMs,
+  patch.alertChannel!==undefined?String(patch.alertChannel):existing.alertChannel,
+  patch.alertTarget!==undefined?String(patch.alertTarget):existing.alertTarget,
+  patch.enabled!==undefined?(patch.enabled?1:0):(existing.enabled?1:0),
+  Number(id)
+ );
+ return getWatchMonitor(db,id);
+}
+
+export function deleteWatchMonitor(db,id){
+ const res=db.prepare('DELETE FROM watch_monitors WHERE id = ?').run(Number(id));
+ return {deleted:res.changes>0,id:Number(id)};
+}
+
+export function recordWatchRun(db,monitorId,{run,diff=null,alertResult=null}){
+ const numericId=Number(monitorId);
+ const checkedAt=String(run?.checkedAt||new Date().toISOString());
+ const lastStatus=!run?.ok||diff?.hasRegressions?'alert':(diff?.hasChanges?'changed':'ok');
+ const errors=Number(run?.summary?.errors??0);
+ const warnings=Number(run?.summary?.warnings??0);
+ const checkedRoutes=Number(run?.summary?.checkedRoutes??run?.results?.length??0);
+ const changesCount=Array.isArray(diff?.changes)?diff.changes.length:0;
+ const alertSent=alertResult?.sent?1:0;
+
+ db.exec('BEGIN');
+ try{
+  const ins=db.prepare(`
+   INSERT INTO watch_runs (monitor_id, created_at, ok, checked_routes, errors, warnings, changes_count, alert_sent, summary_json)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+   numericId,
+   checkedAt,
+   run?.ok?1:0,
+   checkedRoutes,
+   errors,
+   warnings,
+   changesCount,
+   alertSent,
+   JSON.stringify({run,diff,alertResult})
+  );
+  db.prepare('UPDATE watch_monitors SET last_run_at = ?, last_status = ? WHERE id = ?').run(checkedAt,lastStatus,numericId);
+  db.exec('COMMIT');
+  return {runId:Number(ins.lastInsertRowid),lastStatus,checkedAt};
+ }catch(err){
+  db.exec('ROLLBACK');
+  throw err;
+ }
+}
+
+export function listWatchRuns(db,monitorId,{limit=25}={}){
+ const safeLimit=Math.min(100,Math.max(1,Math.trunc(Number(limit)||25)));
+ return db.prepare('SELECT * FROM watch_runs WHERE monitor_id = ? ORDER BY id DESC LIMIT ?').all(Number(monitorId),safeLimit).map(parseWatchRunRow);
+}
+
+export function getLatestWatchRun(db,monitorId){
+ const row=db.prepare('SELECT * FROM watch_runs WHERE monitor_id = ? ORDER BY id DESC LIMIT 1').get(Number(monitorId));
+ return parseWatchRunRow(row);
 }

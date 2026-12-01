@@ -1,29 +1,39 @@
 import http from 'node:http';
 import {z} from 'zod';
 import {
+ createWatchMonitor,
+ deleteWatchMonitor,
  finalizeCrawlSnapshot,
+ getLatestWatchRun,
  getSnapshot,
  getSnapshotArchitecture,
  getSnapshotGraphData,
  getSnapshotOverview,
  getSnapshotPageDetail,
+ getWatchMonitor,
  listProjects,
  listSnapshots,
+ listWatchMonitors,
+ listWatchRuns,
  openWorkspaceDb,
  querySnapshotFindings,
  querySnapshotPages,
+ recordWatchRun,
  saveCrawlSnapshot,
- updateFindingStatus
+ updateFindingStatus,
+ updateWatchMonitor
 } from './workspace-store.mjs';
 import {analyzeAccessLogs} from './access-log-analyzer.mjs';
-import {diffCrawlSnapshots} from './crawl-diff.mjs';
+import {diffCrawlSnapshots,watchSiteTemplates} from './crawl-diff.mjs';
 import {exportCrawlReport} from './crawl-report.mjs';
 import {renderExecutiveClientReport} from './executive-report.mjs';
+import {assertSafePublicUrl} from './network-guard.mjs';
 import {buildAllPatchesFromCrawl} from './patch-generators.mjs';
 import {auditFieldCwv} from './psi-connector.mjs';
 import {runSiteAudit} from './site-audit.mjs';
 import {renderUiHtml,uiClientScript} from './ui-client.mjs';
 import {version} from './version.mjs';
+import {diffWatchRuns,sendWatchAlert,validateAlertDestination} from './watch-monitor.mjs';
 import {auditWebmasterCsv} from './webmaster-csv-audit.mjs';
 
 const startAuditBodySchema=z.object({
@@ -56,6 +66,39 @@ const psiCheckBodySchema=z.object({
  url:z.string().url().max(2048),
  strategy:z.enum(['mobile','desktop']).default('mobile')
 }).strict();
+
+const createWatchMonitorSchema=z.object({
+ name:z.string().min(1).max(120).optional(),
+ origin:z.string().url().max(2048),
+ routes:z.array(z.string().min(1).max(2048)).min(1).max(30).default(['/']),
+ intervalMinutes:z.number().int().min(1).max(10080).default(60),
+ checkRobots:z.boolean().default(true),
+ checkLlmsTxt:z.boolean().default(true),
+ expectIndexable:z.boolean().default(true),
+ maxTtfbMs:z.number().int().min(100).max(30000).default(2000),
+ alertChannel:z.enum(['none','webhook','slack','telegram']).default('none'),
+ alertTarget:z.string().max(2048).default(''),
+ enabled:z.boolean().default(true)
+}).strict();
+
+const updateWatchMonitorSchema=z.object({
+ name:z.string().min(1).max(120).optional(),
+ routes:z.array(z.string().min(1).max(2048)).min(1).max(30).optional(),
+ intervalMinutes:z.number().int().min(1).max(10080).optional(),
+ checkRobots:z.boolean().optional(),
+ checkLlmsTxt:z.boolean().optional(),
+ expectIndexable:z.boolean().optional(),
+ maxTtfbMs:z.number().int().min(100).max(30000).optional(),
+ alertChannel:z.enum(['none','webhook','slack','telegram']).optional(),
+ alertTarget:z.string().max(2048).optional(),
+ enabled:z.boolean().optional()
+}).strict();
+
+function sanitizeWatchMonitor(m){
+ if(!m)return null;
+ const {alertTarget,...safe}=m;
+ return safe;
+}
 
 const htmlCsp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'";
 
@@ -147,6 +190,9 @@ function snapshotToExportReport(snap){
 export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=false,fetchImpl,lookupAll,waitImpl}={}){
  const {db,dbPath}=await openWorkspaceDb(dir);
  const sseClients=new Set();
+ const runningMonitors=new Set();
+ const activeWatchPromises=new Set();
+ let watchTicker=null;
  let boundPort=0;
  let isClosed=false;
  let activeJob=null;
@@ -161,6 +207,68 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
    }catch{
     sseClients.delete(client);
    }
+  }
+ }
+
+ async function executeWatchMonitor(monitorId){
+  const monitor=getWatchMonitor(db,monitorId);
+  if(!monitor)return null;
+  if(runningMonitors.has(monitor.id)){
+   const err=Error(`Monitor #${monitor.id} is already running.`);
+   err.statusCode=409;
+   throw err;
+  }
+  runningMonitors.add(monitor.id);
+  const taskPromise=(async()=>{
+   try{
+    const prev=getLatestWatchRun(db,monitor.id);
+    const run=await watchSiteTemplates({
+     origin:monitor.origin,
+     allowNetwork:true,
+     routes:monitor.routes,
+     checkRobots:monitor.checkRobots,
+     checkLlmsTxt:monitor.checkLlmsTxt,
+     expectIndexable:monitor.expectIndexable,
+     requireCanonical:true,
+     requireH1:true,
+     maxTtfbMs:monitor.maxTtfbMs
+    },{
+     ...(fetchImpl?{fetchImpl}:{}),
+     ...(lookupAll?{lookupAll}:{})
+    });
+    const diff=diffWatchRuns(prev?.run||null,run);
+    let alertResult={sent:false,skipped:true,channel:monitor.alertChannel};
+    if(monitor.alertChannel!=='none'&&monitor.alertTarget&&(!run.ok||diff.hasChanges)){
+     try{
+      alertResult=await sendWatchAlert({
+       channel:monitor.alertChannel,
+       targetUrl:monitor.alertTarget,
+       telegramChatId:monitor.alertTarget,
+       monitor,
+       run,
+       diff
+      },{
+       ...(fetchImpl?{fetchImpl}:{}),
+       ...(lookupAll?{lookupAll}:{})
+      });
+     }catch(err){
+      alertResult={sent:false,channel:monitor.alertChannel,status:0,error:String(err?.message||'Alert delivery failed')};
+     }
+    }
+    const recorded=recordWatchRun(db,monitor.id,{run,diff,alertResult});
+    if(!isClosed){
+     broadcastSse('watch_run',{monitorId:monitor.id,runId:recorded.runId,lastStatus:recorded.lastStatus,errors:run.summary.errors,warnings:run.summary.warnings,changesCount:diff.changes.length});
+    }
+    return {monitorId:monitor.id,runId:recorded.runId,lastStatus:recorded.lastStatus,run,diff,alertResult};
+   }finally{
+    runningMonitors.delete(monitor.id);
+   }
+  })();
+  activeWatchPromises.add(taskPromise);
+  try{
+   return await taskPromise;
+  }finally{
+   activeWatchPromises.delete(taskPromise);
   }
  }
 
@@ -543,6 +651,87 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
     return;
    }
 
+   if(method==='GET'&&pathname==='/api/watch/monitors'){
+    sendJson(res,200,{monitors:listWatchMonitors(db).map(sanitizeWatchMonitor)});
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/watch/monitors'){
+    const rawBody=await readJsonBody(req);
+    const parsed=createWatchMonitorSchema.parse(rawBody);
+    try{
+     await assertSafePublicUrl(parsed.origin,{...(lookupAll?{lookupAll}:{})});
+     const checkedDest=await validateAlertDestination({
+      channel:parsed.alertChannel,
+      targetUrl:parsed.alertTarget,
+      telegramChatId:parsed.alertTarget
+     },{...(lookupAll?{lookupAll}:{})});
+     const created=createWatchMonitor(db,{...parsed,alertTarget:checkedDest.target});
+     sendJson(res,201,{monitor:sanitizeWatchMonitor(created)});
+    }catch(err){
+     sendJson(res,400,{error:String(err?.message||'Invalid watch monitor configuration')});
+    }
+    return;
+   }
+
+   const watchRunMatch=pathname.match(/^\/api\/watch\/monitors\/([^/]+)\/run$/);
+   if(method==='POST'&&watchRunMatch){
+    if(!allowNetwork){
+     sendJson(res,403,{error:'Watch execution requires --allow-network.'});
+     return;
+    }
+    const id=parsePositiveId(watchRunMatch[1]);
+    if(!id){sendJson(res,400,{error:'Invalid monitor id.'});return;}
+    const out=await executeWatchMonitor(id);
+    if(!out){sendJson(res,404,{error:`Monitor #${id} not found.`});return;}
+    sendJson(res,200,out);
+    return;
+   }
+
+   const watchRunsMatch=pathname.match(/^\/api\/watch\/monitors\/([^/]+)\/runs$/);
+   if(method==='GET'&&watchRunsMatch){
+    const id=parsePositiveId(watchRunsMatch[1]);
+    if(!id){sendJson(res,400,{error:'Invalid monitor id.'});return;}
+    const mon=getWatchMonitor(db,id);
+    if(!mon){sendJson(res,404,{error:`Monitor #${id} not found.`});return;}
+    sendJson(res,200,{monitor:sanitizeWatchMonitor(mon),runs:listWatchRuns(db,id)});
+    return;
+   }
+
+   const watchItemMatch=pathname.match(/^\/api\/watch\/monitors\/([^/]+)$/);
+   if(watchItemMatch&&(method==='PATCH'||method==='DELETE')){
+    const id=parsePositiveId(watchItemMatch[1]);
+    if(!id){sendJson(res,400,{error:'Invalid monitor id.'});return;}
+    if(method==='DELETE'){
+     const del=deleteWatchMonitor(db,id);
+     if(!del.deleted){sendJson(res,404,{error:`Monitor #${id} not found.`});return;}
+     sendJson(res,200,del);
+     return;
+    }
+    const existing=getWatchMonitor(db,id);
+    if(!existing){sendJson(res,404,{error:`Monitor #${id} not found.`});return;}
+    const rawBody=await readJsonBody(req);
+    const parsed=updateWatchMonitorSchema.parse(rawBody);
+    const nextChannel=parsed.alertChannel??existing.alertChannel;
+    const nextTarget=parsed.alertTarget??existing.alertTarget;
+    let checkedDest=null;
+    if(parsed.alertChannel!==undefined||parsed.alertTarget!==undefined){
+     try{
+      checkedDest=await validateAlertDestination({
+       channel:nextChannel,
+       targetUrl:nextTarget,
+       telegramChatId:nextTarget
+      },{...(lookupAll?{lookupAll}:{})});
+     }catch(err){
+      sendJson(res,400,{error:String(err?.message||'Invalid alert destination')});
+      return;
+     }
+    }
+    const updated=updateWatchMonitor(db,id,{...parsed,...(checkedDest?{alertTarget:checkedDest.target}:{})});
+    sendJson(res,200,{monitor:sanitizeWatchMonitor(updated)});
+    return;
+   }
+
    sendJson(res,404,{error:'Not found'});
   }catch(err){
    if(err instanceof z.ZodError){
@@ -568,6 +757,20 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
   throw err;
  }
  boundPort=server.address().port;
+ if(allowNetwork){
+  watchTicker=setInterval(()=>{
+   if(isClosed)return;
+   const now=Date.now();
+   for(const m of listWatchMonitors(db)){
+    if(!m.enabled||runningMonitors.has(m.id))continue;
+    const lastMs=m.lastRunAt?Date.parse(m.lastRunAt):0;
+    if(!lastMs||(now-lastMs)>=m.intervalMinutes*60000){
+     executeWatchMonitor(m.id).catch(()=>{});
+    }
+   }
+  },60000);
+  watchTicker.unref();
+ }
 
  return {
   origin:`http://127.0.0.1:${boundPort}`,
@@ -575,6 +778,10 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
   dbPath,
   async close(){
    isClosed=true;
+   if(watchTicker){
+    clearInterval(watchTicker);
+    watchTicker=null;
+   }
    for(const client of sseClients){
     try{client.end();}catch{}
    }
@@ -583,6 +790,9 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
    await new Promise(resolve=>server.close(resolve));
    if(activeAuditPromise){
     try{await activeAuditPromise;}catch{}
+   }
+   if(activeWatchPromises.size>0){
+    await Promise.allSettled([...activeWatchPromises]);
    }
    try{db.close();}catch{}
   }

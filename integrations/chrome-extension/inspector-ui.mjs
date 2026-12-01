@@ -282,9 +282,8 @@ export function initInspectorUi({mode='popup'}={}){
      el('div',{className:'rl-kv-v'},[
       el('div',null,ov.title||'(missing)'),
       el('div',{className:'rl-kv-meta'},[
-       pill(`${ov.titleLength} chars`,titleTone),
-       pill(`${ov.titlePixels} / 580 px`,ov.titlePixels>580?'err':titleTone),
-       pill(ov.titleStatus.toUpperCase(),titleTone)
+       el('span',{className:'rl-meta-inline'},`${ov.titleLength} chars · ${ov.titlePixels} / 580 px`),
+       pill(ov.titleStatus.toUpperCase(),ov.titlePixels>580?'err':titleTone)
       ])
      ])
     ]),
@@ -293,9 +292,8 @@ export function initInspectorUi({mode='popup'}={}){
      el('div',{className:'rl-kv-v'},[
       el('div',null,ov.description||'(missing)'),
       el('div',{className:'rl-kv-meta'},[
-       pill(`${ov.descriptionLength} chars`,descTone),
-       pill(`${ov.descriptionPixels} / 920 px`,ov.descriptionPixels>920?'warn':descTone),
-       pill(ov.descriptionStatus.toUpperCase(),descTone)
+       el('span',{className:'rl-meta-inline'},`${ov.descriptionLength} chars · ${ov.descriptionPixels} / 920 px`),
+       pill(ov.descriptionStatus.toUpperCase(),ov.descriptionPixels>920?'warn':descTone)
       ])
      ])
     ]),
@@ -309,14 +307,28 @@ export function initInspectorUi({mode='popup'}={}){
     el('div',{className:'rl-kv-row'},[
      el('div',{className:'rl-kv-k'},'Directives'),
      el('div',{className:'rl-kv-v'},[
-      el('div',{className:'rl-kv-meta'},[
-       pill(`robots: ${ov.robots||'default'}`,ov.indexability==='indexable'?'neutral':'err'),
-       ov.htmlLang?pill(`lang: ${ov.htmlLang}`,'neutral'):pill('lang: missing','warn'),
-       ov.hasViewport?pill('viewport: ok','ok'):pill('viewport: missing','warn'),
-       pill(`${ov.readingMinutes} min read`,'neutral')
-      ])
+      el('div',{className:'rl-meta-inline'},`Robots: ${ov.robots||'default'} · Lang: ${ov.htmlLang||'missing'} · Viewport: ${ov.hasViewport?'ok':'missing'} · ${ov.readingMinutes} min read`),
+      ov.indexability!=='indexable'||!ov.htmlLang||!ov.hasViewport
+       ?el('div',{className:'rl-kv-meta'},[
+        ov.indexability!=='indexable'?pill('NOINDEX','err'):null,
+        !ov.htmlLang?pill('Missing lang','warn'):null,
+        !ov.hasViewport?pill('Missing viewport','warn'):null
+       ])
+       :null
      ])
     ])
+   ])
+  ]));
+
+  body.appendChild(el('section',{className:'rl-card'},[
+   el('div',{className:'rl-card-head'},[
+    el('h2',{className:'rl-card-title'},'Google SERP Preview'),
+    el('span',{className:'rl-meta-inline'},`${ov.titlePixels}px / ${ov.descriptionPixels}px`)
+   ]),
+   el('div',{className:'rl-serp-card'},[
+    el('div',{className:'rl-serp-url'},ov.url||'https://example.com/'),
+    el('div',{className:'rl-serp-title'},ov.title||'(Missing Page Title)'),
+    el('div',{className:'rl-serp-desc'},ov.description||'(No meta description specified — search engines will generate a snippet from page copy.)')
    ])
   ]));
 
@@ -325,37 +337,46 @@ export function initInspectorUi({mode='popup'}={}){
    const lcpTone=cwv.lcpMs===null?'neutral':(cwv.lcpMs<=2500?'ok':(cwv.lcpMs<=4000?'warn':'err'));
    const clsTone=cwv.cls===null?'neutral':(cwv.cls<=0.1?'ok':(cwv.cls<=0.25?'warn':'err'));
    const ttfbTone=cwv.ttfbMs===null?'neutral':(cwv.ttfbMs<=800?'ok':(cwv.ttfbMs<=1800?'warn':'err'));
+   const fcpTone=cwv.fcpMs===null?'neutral':(cwv.fcpMs<=1800?'ok':(cwv.fcpMs<=3000?'warn':'err'));
+   const cwvMetric=(label,val,tone)=>el('div',{className:'rl-cwv-cell'},[
+    el('div',{className:'rl-cwv-lbl'},label),
+    el('div',{className:`rl-cwv-val rl-val-${tone}`},val)
+   ]);
+   const footParts=[
+    cwv.protocol||null,
+    cwv.transferKb!==null?`HTML ${cwv.transferKb} KB`:null,
+    cwv.lcpSelector?`LCP node: ${cwv.lcpSelector}`:null
+   ].filter(Boolean);
    body.appendChild(el('section',{className:'rl-card'},[
     el('div',{className:'rl-card-head'},[
-     el('h2',{className:'rl-card-title'},'Live Tab Timing & Core Web Vitals'),
+     el('h2',{className:'rl-card-title'},'Core Web Vitals'),
      el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'ov-hl-lcp',disabled:!cwv.lcpSelector},extCopy[locale].hlLcpBtn)
     ]),
-    el('div',{className:'rl-kv-meta'},[
-     pill(`TTFB: ${cwv.ttfbMs!==null?cwv.ttfbMs+' ms':'-'}`,ttfbTone),
-     pill(`FCP: ${cwv.fcpMs!==null?cwv.fcpMs+' ms':'-'}`,'neutral'),
-     pill(`LCP: ${cwv.lcpMs!==null?cwv.lcpMs+' ms':'-'}`,lcpTone),
-     pill(`CLS: ${cwv.cls!==null?cwv.cls:'-'}`,clsTone),
-     cwv.protocol?pill(cwv.protocol,'info'):null,
-     cwv.transferKb!==null?pill(`HTML: ${cwv.transferKb} KB`,'neutral'):null,
-     cwv.lcpSelector?pill(`LCP node: ${cwv.lcpSelector}`,'neutral'):null
-    ])
+    el('div',{className:'rl-cwv-grid'},[
+     cwvMetric('TTFB',cwv.ttfbMs!==null?`${cwv.ttfbMs} ms`:'-',ttfbTone),
+     cwvMetric('FCP',cwv.fcpMs!==null?`${cwv.fcpMs} ms`:'-',fcpTone),
+     cwvMetric('LCP',cwv.lcpMs!==null?`${cwv.lcpMs} ms`:'-',lcpTone),
+     cwvMetric('CLS',cwv.cls!==null?String(cwv.cls):'-',clsTone)
+    ]),
+    footParts.length>0?el('div',{className:'rl-cwv-foot'},footParts.join(' · ')):null
    ]));
   }
 
   if(ov.quickLinks.length>0){
    body.appendChild(el('section',{className:'rl-card'},[
-    el('div',{className:'rl-card-head'},[el('h2',{className:'rl-card-title'},'Origin Discovery Files')]),
-    el('div',{className:'rl-quick-links'},ov.quickLinks.map(q=>el('span',{className:'rl-pill'},makeExtLink(q.url,q.label))))
+    el('div',{className:'rl-card-head'},[el('h2',{className:'rl-card-title'},'Origin Files')]),
+    el('div',{className:'rl-quick-links'},ov.quickLinks.map(q=>makeExtLink(q.url,q.label)))
    ]));
   }
 
   const findingsList=el('ul',{className:'rl-list'});
   if(evalRes.findings.length===0){
-   findingsList.appendChild(el('li',{className:'rl-finding','data-sev':'info'},extCopy[locale].okEmpty));
+   findingsList.appendChild(el('li',{className:'rl-finding'},extCopy[locale].okEmpty));
   }else{
    for(const f of evalRes.findings){
-    findingsList.appendChild(el('li',{className:'rl-finding','data-sev':f.severity},[
-     pill(f.code,f.severity==='error'?'err':(f.severity==='warning'?'warn':'info')),
+    const toneClass=f.severity==='error'?'rl-val-err':(f.severity==='warning'?'rl-val-warn':'rl-val-neutral');
+    findingsList.appendChild(el('li',{className:'rl-finding'},[
+     el('span',{className:`rl-finding-code ${toneClass}`},f.code),
      el('span',null,f.message)
     ]));
    }
@@ -374,8 +395,8 @@ export function initInspectorUi({mode='popup'}={}){
   const strip=el('div',{className:'rl-heading-strip'});
   for(const lvl of ['h1','h2','h3','h4','h5','h6']){
    const cnt=hd.counts[lvl]||0;
-   const tone=lvl==='h1'?(cnt===1?'ok':'err'):(cnt>0?'info':'neutral');
-   strip.appendChild(pill(`${lvl.toUpperCase()}: ${cnt}`,tone));
+   const cls=lvl==='h1'?(cnt===1?'rl-val-ok':'rl-val-err'):(cnt>0?'rl-val-neutral':'rl-muted');
+   strip.appendChild(el('span',{className:cls},`${lvl.toUpperCase()}: ${cnt}`));
   }
 
   body.appendChild(el('div',{className:'rl-toolbar'},[
@@ -390,11 +411,11 @@ export function initInspectorUi({mode='popup'}={}){
   }
   for(const item of hd.items){
    const indentPx=(item.level-1)*14;
-   list.appendChild(el('div',{className:'rl-heading-item',style:`margin-left:${indentPx}px`},[
+   list.appendChild(el('div',{className:'rl-heading-item',style:`padding-left:${indentPx}px`},[
     el('span',{className:'rl-heading-tag'},`H${item.level}`),
     el('span',{className:'rl-heading-text'},item.text),
     item.levelJump?pill('JUMP','warn'):null,
-    pill(`${item.length}c`,'neutral')
+    el('span',{className:'rl-meta-inline'},`${item.length}c`)
    ]));
   }
   body.appendChild(list);
@@ -432,7 +453,7 @@ export function initInspectorUi({mode='popup'}={}){
    ['sponsored','Highlight Sponsored'],
    ['clear','Clear']
   ];
-  const hlRow=el('div',{className:'rl-seg'});
+  const hlRow=el('div',{className:'rl-actions'});
   hlRow.appendChild(el('button',{type:'button',className:'rl-btn rl-btn-sm rl-btn-primary',id:'lk-check-btn',disabled:lk.internal===0},extCopy[locale].checkLinksBtn));
   if(lk.brokenCount>0){
    hlRow.appendChild(el('button',{type:'button',className:`rl-btn rl-btn-sm${activeHighlight==='broken-links'?' active':''}`,id:'lk-hl-broken'},extCopy[locale].hlBrokenBtn));
@@ -506,7 +527,7 @@ export function initInspectorUi({mode='popup'}={}){
    filterRow.appendChild(btn);
   }
 
-  const actions=el('div',{className:'rl-seg'},[
+  const actions=el('div',{className:'rl-actions'},[
    el('button',{type:'button',className:`rl-btn rl-btn-sm${activeHighlight==='missing-alt'?' rl-btn-primary':''}`,id:'im-hl-alt'},'Highlight Missing Alt'),
    el('button',{type:'button',className:`rl-btn rl-btn-sm${activeHighlight==='oversized-img'?' rl-btn-primary':''}`,id:'im-hl-oversized'},extCopy[locale].hlOversizedBtn),
    el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'im-hl-clear'},'Clear'),
@@ -706,7 +727,7 @@ export function initInspectorUi({mode='popup'}={}){
       el('div',{className:'rl-table-wrap'},el('table',{className:'rl-table'},[
        el('thead',null,el('tr',null,[el('th',null,'Field'),el('th',null,'Raw HTML (Server)'),el('th',null,'Rendered DOM')])),
        el('tbody',null,td.diff.rows.map(r=>el('tr',{className:r.changed?'rl-diff-changed':''},[
-        el('td',null,[el('strong',null,r.field),r.changed?el('div',{style:'margin-top:2px'},pill('CHANGED','warn')):null]),
+        el('td',{className:'rl-field-cell'},[el('span',null,r.field),r.changed?el('div',{style:'margin-top:2px'},pill('CHANGED','warn')):null]),
         el('td',null,r.raw||'(empty)'),
         el('td',null,r.rendered||'(empty)')
        ])))
@@ -834,13 +855,13 @@ export function initInspectorUi({mode='popup'}={}){
    try{hostLabel=new URL(activeSnapshot.url).hostname;}catch{}
   }
 
-  const headActions=[
-   el('button',{type:'button',className:'rl-btn rl-btn-primary',id:'btn-refresh'},t.inspectBtn)
+  const utilActions=[
+   el('button',{type:'button',className:'rl-side-btn rl-side-btn-primary',id:'btn-refresh'},t.inspectBtn)
   ];
   if(mode==='popup'&&globalThis.chrome?.sidePanel?.open){
-   headActions.push(el('button',{type:'button',className:'rl-btn',id:'btn-sidepanel'},t.sidePanelBtn));
+   utilActions.push(el('button',{type:'button',className:'rl-side-btn',id:'btn-sidepanel'},t.sidePanelBtn));
   }
-  headActions.push(el('button',{type:'button',className:'rl-btn',id:'btn-lang'},t.langLabel));
+  utilActions.push(el('button',{type:'button',className:'rl-side-btn',id:'btn-lang'},t.langLabel));
 
   const tabBar=el('nav',{className:'rl-tabs',role:'tablist'});
   for(const tabId of TAB_ORDER){
@@ -858,19 +879,20 @@ export function initInspectorUi({mode='popup'}={}){
    tabBar.appendChild(tabBtn);
   }
 
-  const topbar=el('header',{className:'rl-topbar'},[
-   el('div',{className:'rl-head'},[
-    el('div',{className:'rl-brand'},[
-     el('span',{className:'rl-dot'}),
-     el('span',{className:'rl-brand-title'},'Reproleaf'),
-     el('span',{className:'rl-host'},hostLabel)
-    ]),
-    el('div',{className:'rl-head-actions'},headActions)
+  const sidebar=el('aside',{className:'rl-sidebar'},[
+   el('div',{className:'rl-brand'},[
+    el('span',{className:'rl-brand-title'},'Reproleaf'),
+    el('span',{className:'rl-host'},hostLabel)
    ]),
-   tabBar
+   tabBar,
+   el('div',{className:'rl-side-utils'},utilActions)
   ]);
 
-  const statusLine=el('p',{className:'rl-status',id:'rl-status-line',role:'status','aria-live':'polite'},statusMessage||t.note);
+  const pageHead=el('div',{className:'rl-page-head'},[
+   el('h1',{className:'rl-page-title'},t.tabs[activeTab]||'Reproleaf'),
+   el('p',{className:'rl-status',id:'rl-status-line',role:'status','aria-live':'polite'},statusMessage||t.note)
+  ]);
+
   const body=el('div',{className:'rl-body'});
 
   if(!model){
@@ -886,7 +908,8 @@ export function initInspectorUi({mode='popup'}={}){
    else if(activeTab==='serp')renderSerp(body);
   }
 
-  root.append(topbar,statusLine,body);
+  const mainPane=el('main',{className:'rl-main'},[pageHead,body]);
+  root.append(sidebar,mainPane);
 
   document.getElementById('btn-refresh')?.addEventListener('click',captureActiveTab);
   document.getElementById('btn-lang')?.addEventListener('click',()=>{

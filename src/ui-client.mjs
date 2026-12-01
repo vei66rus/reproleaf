@@ -161,6 +161,7 @@ button.link-btn:hover:not(:disabled){background:transparent;color:#1e3a8a}
   <button type="button" class="nav-item" data-view-jump="geo"><span>AI &amp; GEO</span></button>
   <button type="button" class="nav-item" data-view-jump="architecture"><span>Architecture</span></button>
   <button type="button" class="nav-item" data-view-jump="tools"><span>Logs &amp; GSC</span></button>
+  <button type="button" class="nav-item" data-view-jump="watch"><span>Watch (24/7)</span></button>
   <button type="button" class="nav-item" data-view-jump="diff"><span>Before / After Diff</span></button>
   <button type="button" class="nav-item" data-view-jump="patches"><span>Patches (Copy Fix)</span></button>
  </aside>
@@ -175,6 +176,7 @@ button.link-btn:hover:not(:disabled){background:transparent;color:#1e3a8a}
     <button type="button" class="tab-btn" data-tab="geo" aria-selected="false">AI &amp; GEO</button>
     <button type="button" class="tab-btn" data-tab="architecture" aria-selected="false">Architecture</button>
     <button type="button" class="tab-btn" data-tab="tools" aria-selected="false">Logs &amp; GSC</button>
+    <button type="button" class="tab-btn" data-tab="watch" aria-selected="false">Watch (24/7)</button>
     <button type="button" class="tab-btn" data-tab="diff" aria-selected="false">Before -&gt; After Diff</button>
     <button type="button" class="tab-btn" data-tab="patches" aria-selected="false">Patches (Copy Fix)</button>
    </div>
@@ -332,6 +334,41 @@ button.link-btn:hover:not(:disabled){background:transparent;color:#1e3a8a}
     </div>
    </div>
   </section>
+  <section id="watch-section" class="hidden">
+   <div class="panel-box">
+    <h3>24/7 SEO &amp; AI/GEO Change Monitor</h3>
+    <p class="muted" style="margin:0 0 10px;font-size:12px">Watch critical templates for unexpected noindex tags, HTTP errors, robots.txt or /llms.txt changes, canonical shifts, title/H1 edits, and TTFB spikes with instant webhook, Slack, or Telegram alerts.</p>
+    <form id="watch-form" style="display:flex;flex-direction:column;gap:8px">
+     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input type="text" id="watch-name" placeholder="Monitor name (optional)" maxlength="120" style="min-width:170px">
+      <input type="url" id="watch-origin" placeholder="https://example.com" required style="min-width:220px;flex:1">
+      <input type="text" id="watch-routes" value="/, /about, /blog" placeholder="Routes: /, /pricing, /blog" style="min-width:220px;flex:1">
+      <select id="watch-interval">
+       <option value="15">Every 15m</option>
+       <option value="60" selected>Every 1h</option>
+       <option value="360">Every 6h</option>
+       <option value="1440">Daily (24h)</option>
+      </select>
+      <label class="muted" style="font-size:12px">Max TTFB ms <input type="number" id="watch-max-ttfb" value="2000" min="100" max="30000" style="width:78px"></label>
+     </div>
+     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="watch-robots" checked> Check /robots.txt</label>
+      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="watch-llms" checked> Check /llms.txt</label>
+      <select id="watch-alert-channel">
+       <option value="none">No Instant Alert</option>
+       <option value="webhook">Webhook JSON</option>
+       <option value="slack">Slack Webhook</option>
+       <option value="telegram">Telegram (Chat ID)</option>
+      </select>
+      <input type="text" id="watch-alert-target" placeholder="Webhook URL or Telegram @channel / chat_id" style="min-width:240px;flex:1">
+      <button type="submit" id="watch-create-btn" class="primary">Add Monitor</button>
+     </div>
+     <div id="watch-msg" class="muted" style="font-size:12px">Telegram alerts use REPROLEAF_TELEGRAM_BOT_TOKEN in the server environment. Start UI with --allow-network for scheduled &amp; manual checks.</div>
+    </form>
+   </div>
+   <div id="watch-monitors-box" class="panel-box"></div>
+   <div id="watch-runs-panel" class="panel-box"></div>
+  </section>
  </main>
  <aside id="inspector-panel" class="inspector">
   <h3>Page Inspector</h3>
@@ -353,6 +390,10 @@ export const uiClientScript=`(function(){
   overview:null,
   architecture:null,
   tab:'pages',
+  selectedMonitorId:null,
+  monitors:[],
+  watchLoadSeq:0,
+  watchRunsSeq:0,
   bucket:'all',
   search:'',
   sortBy:'depth',
@@ -615,6 +656,7 @@ export const uiClientScript=`(function(){
   document.getElementById('geo-section').className=state.tab==='geo'?'':'hidden';
   document.getElementById('architecture-section').className=state.tab==='architecture'?'':'hidden';
   document.getElementById('tools-section').className=state.tab==='tools'?'':'hidden';
+  document.getElementById('watch-section').className=state.tab==='watch'?'':'hidden';
   document.getElementById('diff-section').className=state.tab==='diff'?'':'hidden';
   document.getElementById('patches-section').className=state.tab==='patches'?'':'hidden';
  }
@@ -1522,12 +1564,138 @@ export const uiClientScript=`(function(){
   }
  }
 
+ async function loadWatchRuns(monitorId){
+  var box=document.getElementById('watch-runs-panel');
+  var seq=++state.watchRunsSeq;
+  if(!monitorId){
+   clear(box);
+   box.appendChild(el('h3',null,'Run History & Change Diff'));
+   box.appendChild(el('p',{className:'muted'},'Select a monitor and click History or Run Now to view change tracking & alerts.'));
+   return;
+  }
+  var data=await apiGet('/api/watch/monitors/'+monitorId+'/runs');
+  if(seq!==state.watchRunsSeq)return;
+  clear(box);
+  var mon=data.monitor||{};
+  var runs=data.runs||[];
+  box.appendChild(el('h3',null,'Run History: '+(mon.name||mon.origin||('#'+monitorId))));
+  if(runs.length===0){
+   box.appendChild(el('p',{className:'muted'},'No checks recorded yet for this monitor.'));
+   return;
+  }
+  var rows=runs.map(function(r){
+   var stCls=r.ok?(r.changesCount>0?'b-warn':'b-ok'):'b-err';
+   var stTxt=r.ok?(r.changesCount>0?'CHANGED':'OK'):'ALERT';
+   return [
+    '#'+r.id,
+    String(r.createdAt||'').slice(0,19).replace('T',' '),
+    el('span',{className:'badge '+stCls},stTxt),
+    String(r.checkedRoutes),
+    String(r.errors)+' / '+String(r.warnings),
+    String(r.changesCount),
+    r.alertSent?'SENT':'-'
+   ];
+  });
+  box.appendChild(buildTable(['Run','Checked At','Status','Routes','Err / Warn','Changes','Alert'],rows));
+
+  var latest=runs[0];
+  var changes=(latest.diff&&Array.isArray(latest.diff.changes))?latest.diff.changes:[];
+  if(changes.length>0){
+   box.appendChild(el('h4',{style:'margin:14px 0 6px;font-size:12px'},'Latest Field Changes ('+changes.length+')'));
+   var cRows=changes.map(function(c){
+    return [sevBadge(c.severity),el('code',{style:'white-space:nowrap;font-size:11.5px'},c.type),c.url,c.before,c.after];
+   });
+   box.appendChild(buildTable(['Severity','Type','URL','Before','After'],cRows));
+  }
+  var findings=(latest.run&&Array.isArray(latest.run.findings))?latest.run.findings:[];
+  if(findings.length>0){
+   box.appendChild(el('h4',{style:'margin:14px 0 6px;font-size:12px'},'Latest Route Findings ('+findings.length+')'));
+   var fRows=findings.map(function(f){
+    return [sevBadge(f.severity),el('code',{style:'white-space:nowrap;font-size:11.5px'},f.code),f.url||'-',f.message||''];
+   });
+   box.appendChild(buildTable(['Severity','Code','URL','Message'],fRows));
+  }
+ }
+
+ async function loadWatch(){
+  var monBox=document.getElementById('watch-monitors-box');
+  var seq=++state.watchLoadSeq;
+  var data=await apiGet('/api/watch/monitors');
+  if(seq!==state.watchLoadSeq)return;
+  clear(monBox);
+  monBox.appendChild(el('h3',null,'Active Monitors'));
+  state.monitors=data.monitors||[];
+  if(state.monitors.length===0){
+   monBox.appendChild(el('p',{className:'muted'},'No monitors configured yet. Add your primary site & money routes above.'));
+   state.selectedMonitorId=null;
+   await loadWatchRuns(null);
+   return;
+  }
+  if(!state.selectedMonitorId||!state.monitors.some(function(m){return m.id===state.selectedMonitorId;})){
+   state.selectedMonitorId=state.monitors[0].id;
+  }
+  var allowNet=Boolean(state.meta&&state.meta.allowNetwork);
+  var rows=state.monitors.map(function(m){
+   var st=m.lastStatus||'pending';
+   var cls=st==='ok'?'b-ok':(st==='alert'?'b-err':(st==='changed'?'b-warn':'b-info'));
+   var acts=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'});
+   var runBtn=el('button',{type:'button',disabled:!allowNet},'Run Now');
+   runBtn.addEventListener('click',async function(){
+    runBtn.disabled=true;
+    var msgBox=document.getElementById('watch-msg');
+    msgBox.textContent='Running watch check for '+m.origin+'...';
+    try{
+     var out=await apiMutate('POST','/api/watch/monitors/'+m.id+'/run',{});
+     state.selectedMonitorId=m.id;
+     var aMsg=out.alertResult&&out.alertResult.sent?' Alert delivered via '+out.alertResult.channel+'.':'';
+     msgBox.textContent='Run #'+out.runId+' finished ('+out.lastStatus+').'+aMsg;
+     await loadWatch();
+    }catch(err){
+     msgBox.textContent=err.message;
+     runBtn.disabled=!allowNet;
+    }
+   });
+   var toggleBtn=el('button',{type:'button'},m.enabled?'Pause':'Resume');
+   toggleBtn.addEventListener('click',async function(){
+    await apiMutate('PATCH','/api/watch/monitors/'+m.id,{enabled:!m.enabled});
+    await loadWatch();
+   });
+   var histBtn=el('button',{type:'button'},'History');
+   histBtn.addEventListener('click',function(){
+    state.selectedMonitorId=m.id;
+    loadWatchRuns(m.id);
+   });
+   var delBtn=el('button',{type:'button'},'Delete');
+   delBtn.addEventListener('click',async function(){
+    await apiMutate('DELETE','/api/watch/monitors/'+m.id,{});
+    if(state.selectedMonitorId===m.id)state.selectedMonitorId=null;
+    await loadWatch();
+   });
+   acts.appendChild(runBtn);
+   acts.appendChild(toggleBtn);
+   acts.appendChild(histBtn);
+   acts.appendChild(delBtn);
+   return [
+    m.name+' ('+m.origin+')',
+    String((m.routes||[]).length)+' routes',
+    'Every '+m.intervalMinutes+'m'+(m.enabled?'':' (paused)'),
+    m.alertChannel==='none'?'None':(m.alertChannel+': '+(m.alertTargetMasked||'')),
+    el('span',{className:'badge '+cls},st.toUpperCase()),
+    m.lastRunAt?String(m.lastRunAt).slice(0,19).replace('T',' '):'Never',
+    acts
+   ];
+  });
+  monBox.appendChild(buildTable(['Monitor','Scope','Schedule','Alerts','Status','Last Check','Actions'],rows));
+  await loadWatchRuns(state.selectedMonitorId);
+ }
+
  async function loadActiveTab(){
   if(state.tab==='pages')await loadPages();
   else if(state.tab==='graph')await loadGraph();
   else if(state.tab==='findings')await loadFindings();
   else if(state.tab==='geo')await loadGeo();
   else if(state.tab==='architecture')await loadArchitecture();
+  else if(state.tab==='watch')await loadWatch();
   else if(state.tab==='diff')await runDiff();
   else if(state.tab==='patches')await loadPatches();
  }
@@ -1624,6 +1792,9 @@ export const uiClientScript=`(function(){
     showProgress('Audit failed: '+(e.error||'unknown error'),true);
     document.getElementById('audit-submit').disabled=!state.meta.allowNetwork;
    }catch(_e){}
+  });
+  es.addEventListener('watch_run',function(){
+   if(state.tab==='watch')loadWatch();
   });
  }
 
@@ -1753,6 +1924,32 @@ export const uiClientScript=`(function(){
     renderGscResults(res);
    }catch(err){
     box.appendChild(el('div',{className:'b-err',style:'padding:8px;border-radius:6px'},err.message));
+   }
+  });
+  document.getElementById('watch-form').addEventListener('submit',async function(e){
+   e.preventDefault();
+   var msgBox=document.getElementById('watch-msg');
+   try{
+    var origin=document.getElementById('watch-origin').value.trim();
+    var name=document.getElementById('watch-name').value.trim();
+    var routes=document.getElementById('watch-routes').value.split(/[\\r\\n,]+/).map(function(s){return s.trim();}).filter(Boolean);
+    var out=await apiMutate('POST','/api/watch/monitors',{
+     ...(name?{name:name}:{}),
+     origin:origin,
+     routes:routes.length?routes:['/'],
+     intervalMinutes:Number(document.getElementById('watch-interval').value)||60,
+     checkRobots:document.getElementById('watch-robots').checked,
+     checkLlmsTxt:document.getElementById('watch-llms').checked,
+     maxTtfbMs:Number(document.getElementById('watch-max-ttfb').value)||2000,
+     alertChannel:document.getElementById('watch-alert-channel').value,
+     alertTarget:document.getElementById('watch-alert-target').value.trim()
+    });
+    state.selectedMonitorId=out.monitor.id;
+    msgBox.textContent='Monitor #'+out.monitor.id+' created for '+out.monitor.origin+'.';
+    document.getElementById('watch-name').value='';
+    await loadWatch();
+   }catch(err){
+    msgBox.textContent=err.message;
    }
   });
   document.getElementById('graph-layout').addEventListener('change',function(e){

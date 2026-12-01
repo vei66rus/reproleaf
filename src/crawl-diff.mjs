@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {z} from 'zod';
 import {safeFetchPage} from './network-guard.mjs';
 import {inspectCrawledHtml,parseRobotsTxtForCrawler,isPathAllowedByRobots} from './live-crawler.mjs';
@@ -142,12 +143,18 @@ export const watchTemplatesSchema=z.object({
  allowNetwork:z.literal(true),
  routes:z.array(z.string().min(1).max(2048)).min(1).max(30),
  checkRobots:z.boolean().default(true),
+ checkLlmsTxt:z.boolean().default(false),
  expectIndexable:z.boolean().default(true),
  requireCanonical:z.boolean().default(true),
  requireH1:z.boolean().default(true),
+ maxTtfbMs:z.number().int().min(100).max(30000).default(2000),
  timeoutMs:z.number().int().min(500).max(30000).default(15000),
  userAgent:z.string().min(1).max(120).default('ReproleafWatch/1.0')
 }).strict();
+
+function shortHash(text){
+ return createHash('sha256').update(String(text||'')).digest('hex').slice(0,16);
+}
 
 export async function watchSiteTemplates(rawConfig,{fetchImpl=fetch,lookupAll}={}){
  const cfg=watchTemplatesSchema.parse(rawConfig);
@@ -158,11 +165,13 @@ export async function watchSiteTemplates(rawConfig,{fetchImpl=fetch,lookupAll}={
 
  let robotsRules=[];
  let robotsStatus=null;
+ let robotsHash=null;
  if(cfg.checkRobots){
   try{
    const rob=await safeFetchPage(`${origin}/robots.txt`,{fetchImpl,lookupAll,requireOrigin:origin,maxBytes:524288,timeoutMs:cfg.timeoutMs,headers});
    robotsStatus=rob.status;
    if(rob.status>=200&&rob.status<300){
+    robotsHash=shortHash(rob.text);
     robotsRules=parseRobotsTxtForCrawler(rob.text,cfg.userAgent).rules;
     if(cfg.expectIndexable&&!isPathAllowedByRobots('/',robotsRules)){
      findings.push({code:'WATCH_ROBOTS_DISALLOWED_ROOT',severity:'error',url:`${origin}/robots.txt`,message:'robots.txt currently blocks root path "/".'});
@@ -170,6 +179,26 @@ export async function watchSiteTemplates(rawConfig,{fetchImpl=fetch,lookupAll}={
    }
   }catch(err){
    findings.push({code:'WATCH_ROBOTS_FETCH_FAILED',severity:'warning',url:`${origin}/robots.txt`,message:err.message});
+  }
+ }
+
+ let llmsStatus=null;
+ let llmsHash=null;
+ if(cfg.checkLlmsTxt){
+  try{
+   const llmsRes=await safeFetchPage(`${origin}/llms.txt`,{fetchImpl,lookupAll,requireOrigin:origin,maxBytes:524288,timeoutMs:cfg.timeoutMs,headers});
+   llmsStatus=llmsRes.status;
+   const ctype=String(llmsRes.headers?.['content-type']||'').toLowerCase();
+   const body=String(llmsRes.text||'');
+   if(llmsRes.status>=400||!body.trim()){
+    findings.push({code:'WATCH_LLMS_TXT_MISSING',severity:'warning',url:`${origin}/llms.txt`,message:`/llms.txt returned HTTP ${llmsRes.status} or empty body.`});
+   }else if(ctype.includes('html')||/^\s*(?:<!doctype\s+html|<html\b)/i.test(body)){
+    findings.push({code:'WATCH_LLMS_TXT_HTML_FALLBACK',severity:'error',url:`${origin}/llms.txt`,message:'/llms.txt returned an HTML document instead of Markdown text.'});
+   }else{
+    llmsHash=shortHash(body);
+   }
+  }catch(err){
+   findings.push({code:'WATCH_LLMS_TXT_FETCH_FAILED',severity:'warning',url:`${origin}/llms.txt`,message:err.message});
   }
  }
 
@@ -209,6 +238,9 @@ export async function watchSiteTemplates(rawConfig,{fetchImpl=fetch,lookupAll}={
    if(cfg.requireH1&&res.status===200&&inspected.h1.length===0){
     findings.push({code:'WATCH_MISSING_H1',severity:'warning',url:targetUrl,message:`H1 heading missing on ${targetUrl}.`});
    }
+   if(res.ttfbMs>cfg.maxTtfbMs){
+    findings.push({code:'WATCH_SLOW_TTFB',severity:'warning',url:targetUrl,message:`Watched route TTFB ${res.ttfbMs} ms exceeded threshold ${cfg.maxTtfbMs} ms.`});
+   }
 
    results.push({
     url:targetUrl,
@@ -216,8 +248,10 @@ export async function watchSiteTemplates(rawConfig,{fetchImpl=fetch,lookupAll}={
     status:res.status,
     ttfbMs:res.ttfbMs,
     title:inspected.title,
+    description:inspected.description||'',
     h1:inspected.h1[0]||'',
     canonical:inspected.canonical,
+    robotsMeta:inspected.robotsMeta||'',
     noindex:noindexDetected
    });
   }catch(err){
@@ -233,6 +267,9 @@ export async function watchSiteTemplates(rawConfig,{fetchImpl=fetch,lookupAll}={
   checkedAt:new Date().toISOString(),
   origin,
   robotsStatus,
+  robotsHash,
+  llmsStatus,
+  llmsHash,
   summary:{
    totalRoutes:cfg.routes.length,
    checkedRoutes:results.length,
