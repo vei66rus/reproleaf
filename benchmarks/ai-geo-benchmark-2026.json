@@ -1,0 +1,2681 @@
+{
+  "ok": true,
+  "sha256": "0b61ec3a72802e7b4af2d8d4ecda6d876b5f0309871ea5247e2871f587bbe6ac",
+  "generatedAt": "2026-12-01T05:17:57.712Z",
+  "summary": {
+    "methodology": "Ethical public landing probe (/robots.txt, /, /llms.txt), <=1 req/2s per domain, SSRF guarded.",
+    "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)",
+    "totalOrigins": 100,
+    "reachableCount": 87,
+    "skippedByRobotsCount": 0,
+    "validLlmsTxtCount": 50,
+    "jsonLdAdoptedCount": 59,
+    "oaiSearchAllowedCount": 87,
+    "perplexityAllowedCount": 87,
+    "gptBotBlockedCount": 1
+  },
+  "results": [
+    {
+      "origin": "https://ahrefs.com",
+      "retrievedAt": "2026-12-01T05:17:03.062Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://ahrefs.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 490,
+      "wordCount": 1781,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://semrush.com",
+      "retrievedAt": "2026-12-01T05:17:04.101Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://semrush.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 465,
+      "wordCount": 1134,
+      "jsonLdTypes": [
+        "Organization"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://moz.com",
+      "retrievedAt": "2026-12-01T05:17:03.224Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://moz.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 316,
+      "wordCount": 2656,
+      "jsonLdTypes": [
+        "WebPage",
+        "Organization",
+        "BreadcrumbList"
+      ],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://www.screamingfrog.co.uk",
+      "retrievedAt": "2026-12-01T05:17:03.880Z",
+      "status": "http_403",
+      "permissionLog": {
+        "robotsUrl": "https://www.screamingfrog.co.uk/robots.txt",
+        "robotsStatus": 403,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 403,
+      "ttfbMs": 774,
+      "wordCount": 0,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 403,
+      "llmsTxtValid": false,
+      "aiBots": {},
+      "score": 20
+    },
+    {
+      "origin": "https://sitebulb.com",
+      "retrievedAt": "2026-12-01T05:17:03.669Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://sitebulb.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 657,
+      "wordCount": 1106,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite"
+      ],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://searchengineland.com",
+      "retrievedAt": "2026-12-01T05:17:03.861Z",
+      "status": "http_403",
+      "permissionLog": {
+        "robotsUrl": "https://searchengineland.com/robots.txt",
+        "robotsStatus": 403,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 403,
+      "ttfbMs": 767,
+      "wordCount": 0,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 403,
+      "llmsTxtValid": false,
+      "aiBots": {},
+      "score": 20
+    },
+    {
+      "origin": "https://www.searchenginejournal.com",
+      "retrievedAt": "2026-12-01T05:17:03.374Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.searchenginejournal.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 421,
+      "wordCount": 3223,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://backlinko.com",
+      "retrievedAt": "2026-12-01T05:17:03.255Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://backlinko.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 438,
+      "wordCount": 1685,
+      "jsonLdTypes": [
+        "WebPage",
+        "ImageObject",
+        "WebSite",
+        "Organization"
+      ],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://detailed.com",
+      "retrievedAt": "2026-12-01T05:17:03.282Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://detailed.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 264,
+      "wordCount": 900,
+      "jsonLdTypes": [
+        "CollectionPage",
+        "BreadcrumbList",
+        "WebSite",
+        "Organization"
+      ],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://yoast.com",
+      "retrievedAt": "2026-12-01T05:17:03.120Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://yoast.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 396,
+      "wordCount": 1599,
+      "jsonLdTypes": [
+        "WebPage",
+        "ImageObject",
+        "BreadcrumbList",
+        "WebSite",
+        "Organization",
+        "Brand"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://rankmath.com",
+      "retrievedAt": "2026-12-01T05:17:08.631Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://rankmath.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 458,
+      "wordCount": 1270,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "ImageObject",
+        "WebPage"
+      ],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://majestic.com",
+      "retrievedAt": "2026-12-01T05:17:09.097Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://majestic.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 419,
+      "wordCount": 2596,
+      "jsonLdTypes": [
+        "Organization"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://www.similarweb.com",
+      "retrievedAt": "2026-12-01T05:17:09.424Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.similarweb.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 1037,
+      "wordCount": 1904,
+      "jsonLdTypes": [
+        "WebPage",
+        "WebSite",
+        "Organization"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://www.hubspot.com",
+      "retrievedAt": "2026-12-01T05:17:09.270Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.hubspot.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 673,
+      "wordCount": 2192,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "WebPage",
+        "Product"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://mailchimp.com",
+      "retrievedAt": "2026-12-01T05:17:09.490Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://mailchimp.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 511,
+      "wordCount": 1996,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "Service"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://buffer.com",
+      "retrievedAt": "2026-12-01T05:17:09.733Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://buffer.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 424,
+      "wordCount": 1276,
+      "jsonLdTypes": [
+        "Organization"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://sproutsocial.com",
+      "retrievedAt": "2026-12-01T05:17:09.326Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://sproutsocial.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 433,
+      "wordCount": 693,
+      "jsonLdTypes": [
+        "Organization",
+        "SoftwareApplication"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://www.hootsuite.com",
+      "retrievedAt": "2026-12-01T05:17:09.803Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.hootsuite.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 540,
+      "wordCount": 1459,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://www.contentkingapp.com",
+      "retrievedAt": "2026-12-01T05:17:11.575Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.contentkingapp.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 963,
+      "wordCount": 854,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "WebPage",
+        "BreadcrumbList"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://www.conductor.com",
+      "retrievedAt": "2026-12-01T05:17:09.833Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.conductor.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 419,
+      "wordCount": 1228,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "WebPage"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://openai.com",
+      "retrievedAt": "2026-12-01T05:17:14.133Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://openai.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 462,
+      "wordCount": 511,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://www.anthropic.com",
+      "retrievedAt": "2026-12-01T05:17:14.818Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.anthropic.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 340,
+      "wordCount": 320,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://www.perplexity.ai",
+      "retrievedAt": "2026-12-01T05:17:14.909Z",
+      "status": "http_403",
+      "permissionLog": {
+        "robotsUrl": "https://www.perplexity.ai/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 403,
+      "ttfbMs": 181,
+      "wordCount": 0,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 403,
+      "llmsTxtValid": false,
+      "aiBots": {},
+      "score": 20
+    },
+    {
+      "origin": "https://deepmind.google",
+      "retrievedAt": "2026-12-01T05:17:15.251Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://deepmind.google/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 489,
+      "wordCount": 1334,
+      "jsonLdTypes": [
+        "WebPage",
+        "Organization"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://mistral.ai",
+      "retrievedAt": "2026-12-01T05:17:15.270Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://mistral.ai/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 549,
+      "wordCount": 819,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://huggingface.co",
+      "retrievedAt": "2026-12-01T05:17:14.877Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://huggingface.co/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 281,
+      "wordCount": 678,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://cohere.com",
+      "retrievedAt": "2026-12-01T05:17:15.350Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://cohere.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 557,
+      "wordCount": 1127,
+      "jsonLdTypes": [
+        "Organization"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://x.ai",
+      "retrievedAt": "2026-12-01T05:17:15.792Z",
+      "status": "http_403",
+      "permissionLog": {
+        "robotsUrl": "https://x.ai/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 403,
+      "ttfbMs": 219,
+      "wordCount": 0,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {},
+      "score": 20
+    },
+    {
+      "origin": "https://cursor.com",
+      "retrievedAt": "2026-12-01T05:17:16.269Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://cursor.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 504,
+      "wordCount": 1444,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://replit.com",
+      "retrievedAt": "2026-12-01T05:17:17.222Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://replit.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 557,
+      "wordCount": 1417,
+      "jsonLdTypes": [
+        "WebSite"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://vercel.com",
+      "retrievedAt": "2026-12-01T05:17:19.722Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://vercel.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 510,
+      "wordCount": 556,
+      "jsonLdTypes": [
+        "Organization",
+        "Service",
+        "SoftwareApplication"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://elevenlabs.io",
+      "retrievedAt": "2026-12-01T05:17:20.554Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://elevenlabs.io/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 575,
+      "wordCount": 1617,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "Brand",
+        "WebPage",
+        "BreadcrumbList",
+        "SoftwareApplication"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://runwayml.com",
+      "retrievedAt": "2026-12-01T05:17:21.835Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://runwayml.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 899,
+      "wordCount": 647,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://www.midjourney.com",
+      "retrievedAt": "2026-12-01T05:17:21.059Z",
+      "status": "http_403",
+      "permissionLog": {
+        "robotsUrl": "https://www.midjourney.com/robots.txt",
+        "robotsStatus": 403,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 403,
+      "ttfbMs": 711,
+      "wordCount": 0,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 403,
+      "llmsTxtValid": false,
+      "aiBots": {},
+      "score": 20
+    },
+    {
+      "origin": "https://stability.ai",
+      "retrievedAt": "2026-12-01T05:17:20.796Z",
+      "status": "unreachable",
+      "permissionLog": {
+        "robotsUrl": "https://stability.ai/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": null,
+      "ttfbMs": null,
+      "wordCount": 0,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {},
+      "score": 20
+    },
+    {
+      "origin": "https://www.together.ai",
+      "retrievedAt": "2026-12-01T05:17:20.877Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.together.ai/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 530,
+      "wordCount": 3382,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://groq.com",
+      "retrievedAt": "2026-12-01T05:17:20.769Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://groq.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 258,
+      "wordCount": 144,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://fireworks.ai",
+      "retrievedAt": "2026-12-01T05:17:21.459Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://fireworks.ai/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 569,
+      "wordCount": 562,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://www.langchain.com",
+      "retrievedAt": "2026-12-01T05:17:22.022Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.langchain.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 460,
+      "wordCount": 836,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://www.llamaindex.ai",
+      "retrievedAt": "2026-12-01T05:17:22.613Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.llamaindex.ai/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 263,
+      "wordCount": 962,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://github.com",
+      "retrievedAt": "2026-12-01T05:17:25.381Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://github.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 517,
+      "wordCount": 1267,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://about.gitlab.com",
+      "retrievedAt": "2026-12-01T05:17:25.932Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://about.gitlab.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 388,
+      "wordCount": 1140,
+      "jsonLdTypes": [
+        "WebSite",
+        "WebPage",
+        "Organization",
+        "Corporation"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://www.cloudflare.com",
+      "retrievedAt": "2026-12-01T05:17:26.470Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.cloudflare.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 682,
+      "wordCount": 296,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://stripe.com",
+      "retrievedAt": "2026-12-01T05:17:26.823Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://stripe.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 644,
+      "wordCount": 2063,
+      "jsonLdTypes": [
+        "WebSite",
+        "Organization"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://supabase.com",
+      "retrievedAt": "2026-12-01T05:17:26.641Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://supabase.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 629,
+      "wordCount": 1295,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://www.netlify.com",
+      "retrievedAt": "2026-12-01T05:17:26.582Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.netlify.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 418,
+      "wordCount": 941,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "WebPage",
+        "BreadcrumbList",
+        "SoftwareApplication"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://render.com",
+      "retrievedAt": "2026-12-01T05:17:27.426Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://render.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 721,
+      "wordCount": 1451,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "SoftwareApplication"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://fly.io",
+      "retrievedAt": "2026-12-01T05:17:27.383Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://fly.io/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 338,
+      "wordCount": 806,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "SoftwareApplication",
+        "Service"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://railway.com",
+      "retrievedAt": "2026-12-01T05:17:27.705Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://railway.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 665,
+      "wordCount": 1251,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "SoftwareApplication",
+        "Service"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://planetscale.com",
+      "retrievedAt": "2026-12-01T05:17:28.445Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://planetscale.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 488,
+      "wordCount": 1947,
+      "jsonLdTypes": [
+        "Organization"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://neon.tech",
+      "retrievedAt": "2026-12-01T05:17:32.221Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://neon.tech/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 705,
+      "wordCount": 891,
+      "jsonLdTypes": [
+        "Organization"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://sentry.io",
+      "retrievedAt": "2026-12-01T05:17:32.079Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://sentry.io/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 928,
+      "wordCount": 2823,
+      "jsonLdTypes": [
+        "WebPage",
+        "Organization"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://www.datadoghq.com",
+      "retrievedAt": "2026-12-01T05:17:32.278Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.datadoghq.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 411,
+      "wordCount": 1882,
+      "jsonLdTypes": [
+        "WebSite",
+        "Organization",
+        "Offer",
+        "SoftwareApplication"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://linear.app",
+      "retrievedAt": "2026-12-01T05:17:32.617Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://linear.app/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 673,
+      "wordCount": 1635,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://www.figma.com",
+      "retrievedAt": "2026-12-01T05:17:27.896Z",
+      "status": "rejected_or_error",
+      "error": "ROBOTS_INPUT_BUDGET",
+      "permissionLog": {
+        "allowedHome": false,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": null,
+      "wordCount": 0,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": null,
+      "llmsTxtValid": false,
+      "aiBots": {},
+      "score": 0
+    },
+    {
+      "origin": "https://www.postman.com",
+      "retrievedAt": "2026-12-01T05:17:33.108Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.postman.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 756,
+      "wordCount": 1286,
+      "jsonLdTypes": [
+        "Organization",
+        "ItemList"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://www.docker.com",
+      "retrievedAt": "2026-12-01T05:17:32.930Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.docker.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 506,
+      "wordCount": 1019,
+      "jsonLdTypes": [
+        "Corporation",
+        "WebSite",
+        "WebPage"
+      ],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://www.hashicorp.com",
+      "retrievedAt": "2026-12-01T05:17:32.724Z",
+      "status": "http_429",
+      "permissionLog": {
+        "robotsUrl": "https://www.hashicorp.com/robots.txt",
+        "robotsStatus": 429,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 429,
+      "ttfbMs": 222,
+      "wordCount": 0,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 429,
+      "llmsTxtValid": false,
+      "aiBots": {},
+      "score": 20
+    },
+    {
+      "origin": "https://www.digitalocean.com",
+      "retrievedAt": "2026-12-01T05:17:33.136Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.digitalocean.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 373,
+      "wordCount": 1943,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "FAQPage"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://aws.amazon.com",
+      "retrievedAt": "2026-12-01T05:17:33.546Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://aws.amazon.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 471,
+      "wordCount": 1254,
+      "jsonLdTypes": [
+        "Event",
+        "VideoObject",
+        "ItemList"
+      ],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://developer.mozilla.org",
+      "retrievedAt": "2026-12-01T05:17:34.843Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://developer.mozilla.org/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 915,
+      "wordCount": 1098,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://web.dev",
+      "retrievedAt": "2026-12-01T05:17:38.477Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://web.dev/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 1108,
+      "wordCount": 2086,
+      "jsonLdTypes": [
+        "Article",
+        "Organization",
+        "WebSite"
+      ],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://astro.build",
+      "retrievedAt": "2026-12-01T05:17:38.466Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://astro.build/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 506,
+      "wordCount": 986,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://nextjs.org",
+      "retrievedAt": "2026-12-01T05:17:37.926Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://nextjs.org/robots.txt",
+        "robotsStatus": 404,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 353,
+      "wordCount": 653,
+      "jsonLdTypes": [
+        "SoftwareApplication",
+        "WebSite",
+        "Organization"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://react.dev",
+      "retrievedAt": "2026-12-01T05:17:38.193Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://react.dev/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 381,
+      "wordCount": 1445,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://vuejs.org",
+      "retrievedAt": "2026-12-01T05:17:38.200Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://vuejs.org/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 278,
+      "wordCount": 301,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://svelte.dev",
+      "retrievedAt": "2026-12-01T05:17:38.359Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://svelte.dev/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 313,
+      "wordCount": 314,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://angular.dev",
+      "retrievedAt": "2026-12-01T05:17:38.519Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://angular.dev/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 210,
+      "wordCount": 315,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://tailwindcss.com",
+      "retrievedAt": "2026-12-01T05:17:39.302Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://tailwindcss.com/robots.txt",
+        "robotsStatus": 404,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 585,
+      "wordCount": 1144,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://wordpress.org",
+      "retrievedAt": "2026-12-01T05:17:38.955Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://wordpress.org/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 341,
+      "wordCount": 540,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "WebPage"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://www.shopify.com",
+      "retrievedAt": "2026-12-01T05:17:40.689Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.shopify.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 558,
+      "wordCount": 1133,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://webflow.com",
+      "retrievedAt": "2026-12-01T05:17:44.298Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://webflow.com/robots.txt",
+        "robotsStatus": null,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 1123,
+      "wordCount": 3000,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "SoftwareApplication",
+        "WebPage"
+      ],
+      "llmsTxtStatus": null,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://www.framer.com",
+      "retrievedAt": "2026-12-01T05:17:43.904Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.framer.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 668,
+      "wordCount": 761,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://ghost.org",
+      "retrievedAt": "2026-12-01T05:17:43.512Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://ghost.org/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 279,
+      "wordCount": 920,
+      "jsonLdTypes": [
+        "WebSite"
+      ],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://www.wix.com",
+      "retrievedAt": "2026-12-01T05:17:43.993Z",
+      "status": "unreachable",
+      "permissionLog": {
+        "robotsUrl": "https://www.wix.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": null,
+      "ttfbMs": null,
+      "wordCount": 0,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {},
+      "score": 40
+    },
+    {
+      "origin": "https://www.squarespace.com",
+      "retrievedAt": "2026-12-01T05:17:44.444Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.squarespace.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 507,
+      "wordCount": 3981,
+      "jsonLdTypes": [
+        "WebSite",
+        "Organization",
+        "LocalBusiness",
+        "HowTo",
+        "FAQPage"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://www.drupal.org",
+      "retrievedAt": "2026-12-01T05:17:45.823Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.drupal.org/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 1318,
+      "wordCount": 1200,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://www.sanity.io",
+      "retrievedAt": "2026-12-01T05:17:44.206Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.sanity.io/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 471,
+      "wordCount": 2369,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://strapi.io",
+      "retrievedAt": "2026-12-01T05:17:44.352Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://strapi.io/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 345,
+      "wordCount": 837,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "WebPage",
+        "BreadcrumbList"
+      ],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://www.contentful.com",
+      "retrievedAt": "2026-12-01T05:17:44.798Z",
+      "status": "http_429",
+      "permissionLog": {
+        "robotsUrl": "https://www.contentful.com/robots.txt",
+        "robotsStatus": 429,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 429,
+      "ttfbMs": 224,
+      "wordCount": 0,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 429,
+      "llmsTxtValid": false,
+      "aiBots": {},
+      "score": 20
+    },
+    {
+      "origin": "https://www.notion.so",
+      "retrievedAt": "2026-12-01T05:17:47.300Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.notion.so/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 1310,
+      "wordCount": 577,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "SoftwareApplication"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://slack.com",
+      "retrievedAt": "2026-12-01T05:17:48.933Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://slack.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 365,
+      "wordCount": 2013,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://www.atlassian.com",
+      "retrievedAt": "2026-12-01T05:17:50.047Z",
+      "status": "unreachable",
+      "permissionLog": {
+        "robotsUrl": "https://www.atlassian.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": null,
+      "ttfbMs": null,
+      "wordCount": 0,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {},
+      "score": 40
+    },
+    {
+      "origin": "https://asana.com",
+      "retrievedAt": "2026-12-01T05:17:49.813Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://asana.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 618,
+      "wordCount": 1540,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "BreadcrumbList"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://monday.com",
+      "retrievedAt": "2026-12-01T05:17:50.516Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://monday.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 760,
+      "wordCount": 2406,
+      "jsonLdTypes": [
+        "Organization",
+        "SoftwareApplication",
+        "WebSite",
+        "WebPage"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://www.airtable.com",
+      "retrievedAt": "2026-12-01T05:17:51.026Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.airtable.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 587,
+      "wordCount": 1196,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://miro.com",
+      "retrievedAt": "2026-12-01T05:17:50.695Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://miro.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 1114,
+      "wordCount": 398,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://www.canva.com",
+      "retrievedAt": "2026-12-01T05:17:51.099Z",
+      "status": "http_403",
+      "permissionLog": {
+        "robotsUrl": "https://www.canva.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 403,
+      "ttfbMs": 690,
+      "wordCount": 0,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 403,
+      "llmsTxtValid": false,
+      "aiBots": {},
+      "score": 20
+    },
+    {
+      "origin": "https://www.dropbox.com",
+      "retrievedAt": "2026-12-01T05:17:50.932Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.dropbox.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 1040,
+      "wordCount": 984,
+      "jsonLdTypes": [
+        "BreadcrumbList",
+        "SoftwareApplication",
+        "Organization"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://www.zoom.com",
+      "retrievedAt": "2026-12-01T05:17:51.505Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.zoom.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 380,
+      "wordCount": 1798,
+      "jsonLdTypes": [
+        "Corporation",
+        "WebSite",
+        "WebPage"
+      ],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://www.intercom.com",
+      "retrievedAt": "2026-12-01T05:17:53.606Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.intercom.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 942,
+      "wordCount": 1733,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://www.zendesk.com",
+      "retrievedAt": "2026-12-01T05:17:54.605Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.zendesk.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 518,
+      "wordCount": 3356,
+      "jsonLdTypes": [
+        "Corporation",
+        "SoftwareApplication",
+        "WebSite",
+        "WebPage",
+        "ImageObject"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://www.salesforce.com",
+      "retrievedAt": "2026-12-01T05:17:56.379Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.salesforce.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 858,
+      "wordCount": 3339,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://zapier.com",
+      "retrievedAt": "2026-12-01T05:17:55.720Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://zapier.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 468,
+      "wordCount": 1797,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite",
+        "WebPage",
+        "SoftwareApplication"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://www.make.com",
+      "retrievedAt": "2026-12-01T05:17:56.436Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.make.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 446,
+      "wordCount": 795,
+      "jsonLdTypes": [
+        "WebPage",
+        "WebSite",
+        "Organization"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://www.loom.com",
+      "retrievedAt": "2026-12-01T05:17:56.174Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.loom.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 359,
+      "wordCount": 843,
+      "jsonLdTypes": [
+        "Corporation"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "blocked",
+        "ClaudeBot": "allowed"
+      },
+      "score": 80
+    },
+    {
+      "origin": "https://calendly.com",
+      "retrievedAt": "2026-12-01T05:17:56.554Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://calendly.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 606,
+      "wordCount": 1740,
+      "jsonLdTypes": [
+        "Organization",
+        "WebSite"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    },
+    {
+      "origin": "https://www.grammarly.com",
+      "retrievedAt": "2026-12-01T05:17:56.783Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://www.grammarly.com/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 583,
+      "wordCount": 1246,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 60
+    },
+    {
+      "origin": "https://stackoverflow.com",
+      "retrievedAt": "2026-12-01T05:17:57.105Z",
+      "status": "http_403",
+      "permissionLog": {
+        "robotsUrl": "https://stackoverflow.com/robots.txt",
+        "robotsStatus": 418,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 403,
+      "ttfbMs": 448,
+      "wordCount": 0,
+      "jsonLdTypes": [],
+      "llmsTxtStatus": 404,
+      "llmsTxtValid": false,
+      "aiBots": {},
+      "score": 20
+    },
+    {
+      "origin": "https://evolkov.tech",
+      "retrievedAt": "2026-12-01T05:17:57.712Z",
+      "status": "ok",
+      "permissionLog": {
+        "robotsUrl": "https://evolkov.tech/robots.txt",
+        "robotsStatus": 200,
+        "allowedHome": true,
+        "allowedLlmsTxt": true,
+        "userAgent": "ReproleafBenchmarkBot/2.0 (+https://evolkov.tech/tools/geo-benchmark-leaderboard)"
+      },
+      "homeStatus": 200,
+      "ttfbMs": 500,
+      "wordCount": 269,
+      "jsonLdTypes": [
+        "WebPage",
+        "BreadcrumbList",
+        "WebSite",
+        "Person"
+      ],
+      "llmsTxtStatus": 200,
+      "llmsTxtValid": true,
+      "aiBots": {
+        "OAI-SearchBot": "allowed",
+        "PerplexityBot": "allowed",
+        "GPTBot": "allowed",
+        "ClaudeBot": "allowed"
+      },
+      "score": 100
+    }
+  ]
+}
