@@ -3,9 +3,11 @@ import {z} from 'zod';
 import {
  finalizeCrawlSnapshot,
  getSnapshot,
+ getSnapshotArchitecture,
  getSnapshotGraphData,
  getSnapshotOverview,
  getSnapshotPageDetail,
+ listProjects,
  listSnapshots,
  openWorkspaceDb,
  querySnapshotFindings,
@@ -13,20 +15,37 @@ import {
  saveCrawlSnapshot,
  updateFindingStatus
 } from './workspace-store.mjs';
+import {analyzeAccessLogs} from './access-log-analyzer.mjs';
 import {diffCrawlSnapshots} from './crawl-diff.mjs';
 import {exportCrawlReport} from './crawl-report.mjs';
+import {renderExecutiveClientReport} from './executive-report.mjs';
 import {buildAllPatchesFromCrawl} from './patch-generators.mjs';
 import {auditFieldCwv} from './psi-connector.mjs';
 import {runSiteAudit} from './site-audit.mjs';
 import {renderUiHtml,uiClientScript} from './ui-client.mjs';
 import {version} from './version.mjs';
+import {auditWebmasterCsv} from './webmaster-csv-audit.mjs';
 
 const startAuditBodySchema=z.object({
  startUrl:z.string().url().max(2048),
  maxPages:z.number().int().min(1).max(25000).default(100),
  maxDepth:z.number().int().min(0).max(10).default(3),
  concurrency:z.number().int().min(1).max(12).default(4),
- checkOutlinks:z.boolean().default(false)
+ checkOutlinks:z.boolean().default(false),
+ renderJs:z.boolean().default(false),
+ maxRenderPages:z.number().int().min(1).max(30).default(10)
+}).strict();
+
+const accessLogToolSchema=z.object({
+ rawLog:z.string().min(1).max(4194304),
+ format:z.enum(['auto','combined','cloudflare-jsonl']).default('auto'),
+ snapshotId:z.number().int().positive().optional()
+}).strict();
+
+const webmasterCsvToolSchema=z.object({
+ csvText:z.string().min(1).max(4194304),
+ source:z.enum(['auto','gsc','yandex']).default('auto'),
+ minImpressions:z.number().int().min(1).max(1000000).default(50)
 }).strict();
 
 const updateFindingBodySchema=z.object({
@@ -66,7 +85,7 @@ async function readJsonBody(req,maxBytes=65536){
   const buf=Buffer.isBuffer(chunk)?chunk:Buffer.from(chunk);
   size+=buf.length;
   if(size>maxBytes){
-   const err=Error('Request payload exceeds 64 KiB limit.');
+   const err=Error(`Request payload exceeds ${Math.round(maxBytes/1024)} KiB limit.`);
    err.statusCode=413;
    throw err;
   }
@@ -120,6 +139,7 @@ function snapshotToExportReport(snap){
   linkEquity:{
    summary:summaryObj.linkEquity||{}
   },
+  ...(summaryObj.audit?{audit:summaryObj.audit}:{}),
   pages
  };
 }
@@ -206,6 +226,11 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
 
    if(method==='GET'&&pathname==='/api/snapshots'){
     sendJson(res,200,{snapshots:listSnapshots(db)});
+    return;
+   }
+
+   if(method==='GET'&&pathname==='/api/projects'){
+    sendJson(res,200,{projects:listProjects(db)});
     return;
    }
 
@@ -314,6 +339,73 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
     return;
    }
 
+   const archMatch=pathname.match(/^\/api\/snapshots\/([^/]+)\/architecture$/);
+   if(method==='GET'&&archMatch){
+    const id=parsePositiveId(archMatch[1]);
+    if(!id){sendJson(res,400,{error:'Invalid snapshot id.'});return;}
+    const arch=getSnapshotArchitecture(db,id);
+    if(!arch){sendJson(res,404,{error:`Snapshot #${id} not found.`});return;}
+    sendJson(res,200,arch);
+    return;
+   }
+
+   const reportMatch=pathname.match(/^\/api\/snapshots\/([^/]+)\/report$/);
+   if(method==='GET'&&reportMatch){
+    const id=parsePositiveId(reportMatch[1]);
+    if(!id){sendJson(res,400,{error:'Invalid snapshot id.'});return;}
+    const overview=getSnapshotOverview(db,id);
+    if(!overview){sendJson(res,404,{error:`Snapshot #${id} not found.`});return;}
+    const snap=getSnapshot(db,id);
+    const arch=getSnapshotArchitecture(db,id);
+    const projects=listProjects(db);
+    const matchedProj=projects.find(p=>p.origin===overview.origin);
+    const html=renderExecutiveClientReport({
+     overview,
+     snapshot:snap,
+     architecture:arch,
+     trend:matchedProj?.trend||[],
+     options:{
+      clientName:String(sp.get('client')||'').slice(0,120),
+      agencyName:String(sp.get('agency')||'').slice(0,120),
+      preparedFor:String(sp.get('preparedFor')||'').slice(0,120),
+      notes:String(sp.get('notes')||'').slice(0,500)
+     }
+    });
+    const isDownload=sp.get('download')==='1';
+    res.writeHead(200,{
+     'Content-Type':'text/html; charset=utf-8',
+     'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+     'Content-Disposition':`${isDownload?'attachment':'inline'}; filename="reproleaf-client-report-${id}.html"`
+    });
+    res.end(html);
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/tools/access-logs'){
+    const rawBody=await readJsonBody(req,4194304);
+    const parsed=accessLogToolSchema.parse(rawBody);
+    let crawledUrls=[];
+    if(parsed.snapshotId){
+     crawledUrls=db.prepare('SELECT url FROM url_nodes WHERE snapshot_id = ? LIMIT 5000').all(parsed.snapshotId).map(r=>String(r.url||''));
+    }
+    const analysis=analyzeAccessLogs({rawLog:parsed.rawLog,format:parsed.format,crawledUrls});
+    sendJson(res,200,analysis);
+    return;
+   }
+
+   if(method==='POST'&&pathname==='/api/tools/webmaster-csv'){
+    const rawBody=await readJsonBody(req,4194304);
+    const parsed=webmasterCsvToolSchema.parse(rawBody);
+    try{
+     const audit=auditWebmasterCsv({csvText:parsed.csvText,source:parsed.source,minImpressions:parsed.minImpressions});
+     sendJson(res,200,audit);
+    }catch(err){
+     const msg=String(err?.message||'Webmaster CSV parsing failed');
+     sendJson(res,msg.startsWith('GSC_')?400:500,{error:msg});
+    }
+    return;
+   }
+
    if(method==='POST'&&pathname==='/api/psi/check'){
     if(!allowNetwork){
      sendJson(res,403,{error:'Live CrUX / PSI lookup disabled. Start UI with --allow-network.'});
@@ -406,6 +498,8 @@ export async function startUiServer({port=4179,dir=process.cwd(),allowNetwork=fa
        maxDepth:parsed.maxDepth,
        concurrency:parsed.concurrency,
        checkOutlinks:parsed.checkOutlinks,
+       renderJs:parsed.renderJs,
+       maxRenderPages:parsed.maxRenderPages,
        ...(parsed.maxPages>500?{retainHtml:false}:{})
       },{
        streamDb:db,

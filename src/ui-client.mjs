@@ -91,8 +91,22 @@ tr.selectable.selected{background:#eef2ff}
 .hint-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
 .hint-msg{font-size:12px;color:var(--muted);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .muted{color:var(--muted)}
+.exec-strip{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;margin-bottom:10px;align-items:stretch}
+.exec-scores{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 14px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.exec-metric-l{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em}
+.exec-metric-v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
+.trend-card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:8px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.report-bar{background:#fafaf8;border-bottom:1px solid var(--border);padding:8px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.panel-box{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:12px}
+.panel-box h3{margin:0 0 8px;font-size:14px}
+.split-tools{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.bar-track{height:8px;background:#ecece7;border-radius:999px;overflow:hidden;min-width:80px}
+.bar-fill{height:100%;background:var(--accent)}
+textarea.mono-input{width:100%;min-height:120px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;border:1px solid var(--border);border-radius:6px;padding:8px;resize:vertical;margin:8px 0}
+button.link-btn{border:0;background:transparent;padding:0;color:#1d4ed8;text-decoration:underline;text-align:left;font-weight:500}
+button.link-btn:hover:not(:disabled){background:transparent;color:#1e3a8a}
 .hidden{display:none}
-@media (max-width:1100px){.shell{grid-template-columns:200px minmax(0,1fr)}.inspector{grid-column:1 / -1;border-left:0;border-top:1px solid var(--border)}}
+@media (max-width:1100px){.shell{grid-template-columns:200px minmax(0,1fr)}.inspector{grid-column:1 / -1;border-left:0;border-top:1px solid var(--border)}.exec-strip,.split-tools{grid-template-columns:1fr}}
 @media (max-width:740px){.shell{grid-template-columns:1fr}.sidebar{border-right:0;border-bottom:1px solid var(--border)}}
 </style>
 </head>
@@ -105,19 +119,32 @@ tr.selectable.selected{background:#eef2ff}
   <span class="meta-pill" title="${escapeHtml(dbPath)}">SQLite WAL</span>
  </div>
  <div class="controls">
+  <label for="project-select" class="muted">Project:</label>
+  <select id="project-select"><option value="all">All Projects</option></select>
   <label for="snapshot-select" class="muted">Snapshot:</label>
   <select id="snapshot-select"></select>
   <button type="button" id="refresh-btn">Refresh</button>
   <button type="button" id="export-csv">Export CSV</button>
   <button type="button" id="export-html">Export HTML</button>
   <button type="button" id="export-sarif">Export SARIF</button>
+  <button type="button" id="open-report-btn" class="primary">Client Report</button>
  </div>
 </header>
+<div id="report-bar" class="report-bar hidden">
+ <strong style="font-size:12.5px">White-Label Report:</strong>
+ <input type="text" id="report-client" placeholder="Client name (default: origin)" maxlength="120">
+ <input type="text" id="report-agency" value="Reproleaf SEO Studio" placeholder="Agency / Studio name" maxlength="120">
+ <input type="text" id="report-prepared" placeholder="Prepared for (optional)" maxlength="120">
+ <button type="button" id="report-preview-btn" class="primary">Preview Report</button>
+ <button type="button" id="report-download-btn">Download HTML</button>
+ <button type="button" id="report-close-btn">Close</button>
+</div>
 <form id="audit-form" class="audit-bar">
  <strong style="font-size:12.5px">Run Live Audit:</strong>
  <input type="url" id="audit-url" placeholder="https://example.com" required>
  <label class="muted">Max URLs <input type="number" id="audit-max-pages" min="1" max="25000" value="100"></label>
  <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="audit-outlinks"> Check outlinks</label>
+ <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="audit-render-js"> JS Render</label>
  <button type="submit" id="audit-submit" class="primary">Start Audit</button>
  <span id="audit-hint" class="muted" style="font-size:12px"></span>
 </form>
@@ -131,16 +158,23 @@ tr.selectable.selected{background:#eef2ff}
   <h2>Workspace</h2>
   <button type="button" class="nav-item" data-view-jump="graph"><span>Site Graph</span></button>
   <button type="button" class="nav-item" data-view-jump="findings"><span>Findings Triage</span><span id="nav-findings-count" class="nav-count">0</span></button>
+  <button type="button" class="nav-item" data-view-jump="geo"><span>AI &amp; GEO</span></button>
+  <button type="button" class="nav-item" data-view-jump="architecture"><span>Architecture</span></button>
+  <button type="button" class="nav-item" data-view-jump="tools"><span>Logs &amp; GSC</span></button>
   <button type="button" class="nav-item" data-view-jump="diff"><span>Before / After Diff</span></button>
   <button type="button" class="nav-item" data-view-jump="patches"><span>Patches (Copy Fix)</span></button>
  </aside>
  <main class="main">
+  <div id="exec-strip" class="exec-strip hidden"></div>
   <div id="kpis-bar" class="kpis"></div>
   <div class="tabs">
    <div class="tab-group">
     <button type="button" class="tab-btn" data-tab="pages" aria-selected="true">URL Table</button>
     <button type="button" class="tab-btn" data-tab="graph" aria-selected="false">Site Graph</button>
     <button type="button" class="tab-btn" data-tab="findings" aria-selected="false">Findings Triage</button>
+    <button type="button" class="tab-btn" data-tab="geo" aria-selected="false">AI &amp; GEO</button>
+    <button type="button" class="tab-btn" data-tab="architecture" aria-selected="false">Architecture</button>
+    <button type="button" class="tab-btn" data-tab="tools" aria-selected="false">Logs &amp; GSC</button>
     <button type="button" class="tab-btn" data-tab="diff" aria-selected="false">Before -&gt; After Diff</button>
     <button type="button" class="tab-btn" data-tab="patches" aria-selected="false">Patches (Copy Fix)</button>
    </div>
@@ -253,6 +287,51 @@ tr.selectable.selected{background:#eef2ff}
    </div>
    <div id="graph-legend" class="graph-legend"></div>
   </section>
+  <section id="geo-section" class="hidden">
+   <div id="geo-kpis" class="kpis"></div>
+   <div id="geo-content"></div>
+  </section>
+  <section id="architecture-section" class="hidden">
+   <div id="arch-kpis" class="kpis"></div>
+   <div id="arch-content"></div>
+  </section>
+  <section id="tools-section" class="hidden">
+   <div class="split-tools">
+    <div class="panel-box">
+     <h3>Server Access Log Analyzer</h3>
+     <p class="muted" style="margin:0 0 8px;font-size:12px">Measure bot activity (Googlebot, GPTBot, OAI-SearchBot, PerplexityBot), crawl budget waste, and invisible crawled pages.</p>
+     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <select id="log-format">
+       <option value="auto">Auto (Nginx / Cloudflare)</option>
+       <option value="combined">Nginx / Apache Combined</option>
+       <option value="cloudflare-jsonl">Cloudflare JSONL</option>
+      </select>
+      <input type="file" id="log-file" accept=".log,.txt,.jsonl,.ndjson" style="font-size:12px;max-width:210px">
+      <button type="button" id="log-sample-btn">Load Sample</button>
+      <button type="button" id="log-run-btn" class="primary">Analyze Logs</button>
+     </div>
+     <textarea id="log-input" class="mono-input" placeholder="Paste Nginx/Apache combined log lines or Cloudflare JSONL..."></textarea>
+     <div id="log-results"></div>
+    </div>
+    <div class="panel-box">
+     <h3>GSC / Yandex Webmaster CSV Analyzer</h3>
+     <p class="muted" style="margin:0 0 8px;font-size:12px">Spot ranking quick wins (positions 4-15), low-CTR snippets, and multi-URL cannibalization conflicts.</p>
+     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <select id="gsc-source">
+       <option value="auto">Auto (GSC / Yandex)</option>
+       <option value="gsc">Google Search Console</option>
+       <option value="yandex">Yandex Webmaster</option>
+      </select>
+      <label class="muted" style="font-size:12px">Min Impr <input type="number" id="gsc-min-impr" value="50" min="1" max="1000000" style="width:74px"></label>
+      <input type="file" id="gsc-file" accept=".csv,.tsv,.txt" style="font-size:12px;max-width:200px">
+      <button type="button" id="gsc-sample-btn">Load Sample</button>
+      <button type="button" id="gsc-run-btn" class="primary">Analyze CSV</button>
+     </div>
+     <textarea id="gsc-input" class="mono-input" placeholder="Paste CSV with Query, Page, Clicks, Impressions, Position..."></textarea>
+     <div id="gsc-results"></div>
+    </div>
+   </div>
+  </section>
  </main>
  <aside id="inspector-panel" class="inspector">
   <h3>Page Inspector</h3>
@@ -267,9 +346,12 @@ tr.selectable.selected{background:#eef2ff}
 export const uiClientScript=`(function(){
  var state={
   meta:null,
+  projects:[],
+  projectOrigin:'all',
   snapshots:[],
   snapshotId:null,
   overview:null,
+  architecture:null,
   tab:'pages',
   bucket:'all',
   search:'',
@@ -290,6 +372,45 @@ export const uiClientScript=`(function(){
   graphHoverUrl:null,
   graphDragging:false
  };
+
+ function svgEl(tag,attrs){
+  var node=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  if(attrs){
+   Object.keys(attrs).forEach(function(k){node.setAttribute(k,String(attrs[k]));});
+  }
+  return node;
+ }
+
+ function inspectBtn(url){
+  var btn=el('button',{type:'button',className:'link-btn'},url);
+  btn.addEventListener('click',function(){
+   state.selectedUrl=url;
+   loadInspector(url);
+  });
+  return btn;
+ }
+
+ function buildTable(headers,rows){
+  var tbl=el('table');
+  var thead=el('thead');
+  var htr=el('tr');
+  headers.forEach(function(h){htr.appendChild(el('th',null,h));});
+  thead.appendChild(htr);
+  tbl.appendChild(thead);
+  var tb=el('tbody');
+  rows.forEach(function(cells){
+   var tr=el('tr');
+   cells.forEach(function(c){
+    var td=el('td');
+    if(c&&typeof c==='object'&&c.nodeType)td.appendChild(c);
+    else td.textContent=String(c??'');
+    tr.appendChild(td);
+   });
+   tb.appendChild(tr);
+  });
+  tbl.appendChild(tb);
+  return tbl;
+ }
 
  function el(tag,attrs,text){
   var node=document.createElement(tag);
@@ -413,6 +534,77 @@ export const uiClientScript=`(function(){
   });
  }
 
+ function renderExecStrip(){
+  var strip=document.getElementById('exec-strip');
+  if(!strip)return;
+  clear(strip);
+  if(!state.overview){
+   strip.className='exec-strip hidden';
+   return;
+  }
+  strip.className='exec-strip';
+  var ov=state.overview;
+  var scores=ov.scores||{};
+  var s=ov.slices||{};
+  var total=Number(s.totalPages||0);
+  var idx=Math.max(0,total-Number(s.nonIndexableCount||0));
+  var idxPct=total>0?Math.round((idx/total)*100):0;
+
+  var scoreCard=el('div',{className:'exec-scores'});
+  [
+   ['Overall Score',scores.overall!==null&&scores.overall!==undefined?scores.overall+'/100':'-'],
+   ['Technical',scores.technical!==null&&scores.technical!==undefined?scores.technical+'/100':'-'],
+   ['AI & GEO',scores.geo!==null&&scores.geo!==undefined?scores.geo+'/100':'N/A'],
+   ['Indexable',idxPct+'%']
+  ].forEach(function(item){
+   var cell=el('div');
+   cell.appendChild(el('div',{className:'exec-metric-l'},item[0]));
+   cell.appendChild(el('div',{className:'exec-metric-v'},String(item[1])));
+   scoreCard.appendChild(cell);
+  });
+  strip.appendChild(scoreCard);
+
+  var proj=state.projects.find(function(p){return p.origin===ov.origin;});
+  var trend=(proj&&Array.isArray(proj.trend))?proj.trend:[];
+  var trendBox=el('div',{className:'trend-card'});
+  if(trend.length>=2){
+   var metaDiv=el('div');
+   metaDiv.appendChild(el('div',{className:'exec-metric-l'},'Health Trend ('+trend.length+' runs)'));
+   var prev=trend[trend.length-2];
+   var curr=trend[trend.length-1];
+   var delta=(curr.overallScore||0)-(prev.overallScore||0);
+   var deltaStr=(delta>=0?'+':'')+delta+' pts vs #' + prev.id;
+   metaDiv.appendChild(el('div',{style:'font-size:13px;font-weight:600;margin-top:2px'},deltaStr));
+   trendBox.appendChild(metaDiv);
+
+   var w=260;
+   var h=44;
+   var pad=6;
+   var pts=trend.slice(-12);
+   var step=(w-pad*2)/Math.max(1,pts.length-1);
+   var dParts=[];
+   var svg=svgEl('svg',{width:w,height:h,viewBox:'0 0 '+w+' '+h,style:'display:block;flex:1;max-width:280px'});
+   pts.forEach(function(pt,i){
+    var x=pad+i*step;
+    var val=Math.max(0,Math.min(100,Number(pt.overallScore??pt.technicalScore??0)));
+    var y=h-pad-((val/100)*(h-pad*2));
+    dParts.push((i===0?'M':'L')+x.toFixed(1)+','+y.toFixed(1));
+   });
+   svg.appendChild(svgEl('path',{d:dParts.join(' '),fill:'none',stroke:'#18181b','stroke-width':'2','stroke-linejoin':'round'}));
+   pts.forEach(function(pt,i){
+    var x=pad+i*step;
+    var val=Math.max(0,Math.min(100,Number(pt.overallScore??pt.technicalScore??0)));
+    var y=h-pad-((val/100)*(h-pad*2));
+    var c=svgEl('circle',{cx:x.toFixed(1),cy:y.toFixed(1),r:pt.id===ov.id?'3.5':'2.5',fill:pt.id===ov.id?'#2563eb':'#18181b'});
+    svg.appendChild(c);
+   });
+   trendBox.appendChild(svg);
+  }else{
+   trendBox.appendChild(el('div',{className:'muted',style:'font-size:12px'},'Run a second crawl of '+(ov.origin||'this origin')+' to unlock historical health & regression trend charts.'));
+  }
+  strip.appendChild(trendBox);
+ }
+
  function updateTabUi(){
   document.querySelectorAll('.tab-btn').forEach(function(b){
    b.setAttribute('aria-selected',b.getAttribute('data-tab')===state.tab?'true':'false');
@@ -420,6 +612,9 @@ export const uiClientScript=`(function(){
   document.getElementById('pages-section').className=state.tab==='pages'?'':'hidden';
   document.getElementById('graph-section').className=state.tab==='graph'?'':'hidden';
   document.getElementById('findings-section').className=state.tab==='findings'?'':'hidden';
+  document.getElementById('geo-section').className=state.tab==='geo'?'':'hidden';
+  document.getElementById('architecture-section').className=state.tab==='architecture'?'':'hidden';
+  document.getElementById('tools-section').className=state.tab==='tools'?'':'hidden';
   document.getElementById('diff-section').className=state.tab==='diff'?'':'hidden';
   document.getElementById('patches-section').className=state.tab==='patches'?'':'hidden';
  }
@@ -1124,49 +1319,280 @@ export const uiClientScript=`(function(){
   drawGraph();
  }
 
+ async function loadGeo(){
+  var kpis=document.getElementById('geo-kpis');
+  var box=document.getElementById('geo-content');
+  clear(kpis);
+  clear(box);
+  if(!state.overview){
+   box.appendChild(el('p',{className:'muted'},'Select a snapshot to inspect AI & GEO readiness.'));
+   return;
+  }
+  var audit=state.overview.summary&&state.overview.summary.audit;
+  var geo=audit&&audit.geo;
+  if(!geo){
+   box.appendChild(el('div',{className:'panel-box'},'This snapshot does not contain GEO audit metadata. Run a new site audit to capture /llms.txt, AI bot access, No-JS words, and JSON-LD schema signals.'));
+   return;
+  }
+  var llms=geo.llmsTxt||{};
+  var llmsVal=llms.soft404?'Soft-404':(llms.present?(llms.valid?'Valid ('+(llms.linkCount||0)+')':'Invalid'):'Missing');
+  var aiScore=state.overview.scores&&state.overview.scores.geo!==null?state.overview.scores.geo+'/100':'-';
+  [
+   ['GEO Score',aiScore],
+   ['/llms.txt',llmsVal],
+   ['JSON-LD Entities',geo.schema&&geo.schema.hasJsonLd?(geo.schema.entities||0):'None'],
+   ['No-JS Words',geo.aiCrawler&&geo.aiCrawler.visibleWordsNoJs!==null?geo.aiCrawler.visibleWordsNoJs:'-'],
+   ['Bots Allowed',geo.aiCrawler?(geo.aiCrawler.botsAllowed||0):0],
+   ['Bots Blocked',geo.aiCrawler?(geo.aiCrawler.botsBlocked||0):0]
+  ].forEach(function(pair){
+   var c=el('div',{className:'kpi'});
+   c.appendChild(el('div',{className:'kpi-label'},pair[0]));
+   c.appendChild(el('div',{className:'kpi-val'},String(pair[1])));
+   kpis.appendChild(c);
+  });
+
+  var bots=(geo.aiCrawler&&Array.isArray(geo.aiCrawler.bots))?geo.aiCrawler.bots:[];
+  var panel=el('div',{className:'panel-box'});
+  panel.appendChild(el('h3',null,'AI Crawler & Citation Access Policy'));
+  if(bots.length===0){
+   panel.appendChild(el('p',{className:'muted'},'No robots.txt bot rules recorded for this snapshot.'));
+  }else{
+   var rows=bots.map(function(b){
+    var roleCls=b.role==='search'?'b-info':'b-warn';
+    var accCls=b.status==='allowed'?'b-ok':'b-err';
+    return [
+     el('strong',null,b.agent),
+     el('span',{className:'badge '+roleCls},String(b.role||'').toUpperCase()),
+     el('span',{className:'badge '+accCls},String(b.status||'unknown').toUpperCase()),
+     b.matchedRule||'(default allow)'
+    ];
+   });
+   panel.appendChild(buildTable(['Crawler','Role','Access','Matched Rule'],rows));
+  }
+  box.appendChild(panel);
+ }
+
+ async function loadArchitecture(){
+  var kpis=document.getElementById('arch-kpis');
+  var box=document.getElementById('arch-content');
+  clear(kpis);
+  clear(box);
+  if(!state.snapshotId){
+   box.appendChild(el('p',{className:'muted'},'Select a snapshot to inspect site architecture.'));
+   return;
+  }
+  var arch=await apiGet('/api/snapshots/'+state.snapshotId+'/architecture');
+  state.architecture=arch;
+  var s=arch.summary||{};
+  [
+   ['Broken Inlinks',s.brokenInternalLinkCount||0],
+   ['Redirected Inlinks',s.redirectedInternalLinkCount||0],
+   ['Dup Title Groups',s.duplicateTitleGroupCount||0],
+   ['Dup H1 Groups',s.duplicateH1GroupCount||0],
+   ['Link Opportunities',s.linkOpportunityCount||0]
+  ].forEach(function(pair){
+   var c=el('div',{className:'kpi'});
+   c.appendChild(el('div',{className:'kpi-label'},pair[0]));
+   c.appendChild(el('div',{className:'kpi-val'},String(pair[1])));
+   kpis.appendChild(c);
+  });
+
+  var oppBox=el('div',{className:'panel-box'});
+  oppBox.appendChild(el('h3',null,'Internal Link Opportunities (Orphans & Deep Pages)'));
+  if(!arch.linkOpportunities||arch.linkOpportunities.length===0){
+   oppBox.appendChild(el('p',{className:'muted'},'No orphan or deep indexable pages need internal linking.'));
+  }else{
+   var oppRows=arch.linkOpportunities.map(function(o){
+    var donorsWrap=el('div',{style:'display:flex;flex-direction:column;gap:4px'});
+    (o.suggestedDonors||[]).forEach(function(d){
+     var line=el('div');
+     line.appendChild(inspectBtn(d.url));
+     line.appendChild(el('span',{className:'muted',style:'margin-left:6px;font-size:11.5px'},'PR '+Number(d.pageRank||0).toFixed(4)+' ('+d.sharedTopic+')'));
+     donorsWrap.appendChild(line);
+    });
+    return [inspectBtn(o.targetUrl),o.reason,donorsWrap];
+   });
+   oppBox.appendChild(buildTable(['Target URL','Why','Suggested Donor Hubs'],oppRows));
+  }
+  box.appendChild(oppBox);
+
+  var linkIssues=[].concat(arch.brokenInternalLinks||[],arch.redirectedInternalLinks||[]);
+  var linkBox=el('div',{className:'panel-box'});
+  linkBox.appendChild(el('h3',null,'Broken & Redirected Internal Links ('+linkIssues.length+')'));
+  if(linkIssues.length===0){
+   linkBox.appendChild(el('p',{className:'muted'},'All internal links resolve directly with 200 OK.'));
+  }else{
+   var linkRows=linkIssues.slice(0,100).map(function(l){
+    return [statusBadge(l.status),inspectBtn(l.sourceUrl),inspectBtn(l.targetUrl),l.finalUrl||'-',l.anchor||'(empty)'];
+   });
+   linkBox.appendChild(buildTable(['Status','Source Page','Target Link','Final URL','Anchor'],linkRows));
+  }
+  box.appendChild(linkBox);
+
+  var dupRows=[];
+  (arch.duplicateTitles||[]).forEach(function(g){
+   var sample=el('div');
+   (g.urls||[]).slice(0,4).forEach(function(u,idx){
+    if(idx>0)sample.appendChild(document.createElement('br'));
+    sample.appendChild(inspectBtn(u));
+   });
+   dupRows.push([el('span',{className:'badge b-warn'},'TITLE'),g.value,String(g.count),sample]);
+  });
+  (arch.duplicateH1s||[]).forEach(function(g){
+   var sample=el('div');
+   (g.urls||[]).slice(0,4).forEach(function(u,idx){
+    if(idx>0)sample.appendChild(document.createElement('br'));
+    sample.appendChild(inspectBtn(u));
+   });
+   dupRows.push([el('span',{className:'badge b-info'},'H1'),g.value,String(g.count),sample]);
+  });
+  var dupBox=el('div',{className:'panel-box'});
+  dupBox.appendChild(el('h3',null,'Duplicate Titles & H1s ('+dupRows.length+' groups)'));
+  if(dupRows.length===0){
+   dupBox.appendChild(el('p',{className:'muted'},'No duplicate titles or H1 headings across 2xx pages.'));
+  }else{
+   dupBox.appendChild(buildTable(['Tag','Content','Pages','Sample URLs'],dupRows));
+  }
+  box.appendChild(dupBox);
+ }
+
+ function renderLogResults(res){
+  var box=document.getElementById('log-results');
+  clear(box);
+  var s=res.summary||{};
+  var kpis=el('div',{className:'kpis',style:'margin-top:10px'});
+  [
+   ['Parsed Hits',s.totalHits||0],
+   ['Bot Hits',s.botHits||0],
+   ['Waste Ratio',s.crawlBudgetWasteRatio!==null&&s.crawlBudgetWasteRatio!==undefined?Math.round(s.crawlBudgetWasteRatio*100)+'%':'-'],
+   ['5xx Hits',s.wasteOn5xx||0],
+   ['Invisible Pages',s.invisiblePageCount||0]
+  ].forEach(function(pair){
+   var c=el('div',{className:'kpi'});
+   c.appendChild(el('div',{className:'kpi-label'},pair[0]));
+   c.appendChild(el('div',{className:'kpi-val'},String(pair[1])));
+   kpis.appendChild(c);
+  });
+  box.appendChild(kpis);
+  var bots=Object.entries(res.hitsByBot||{});
+  if(bots.length>0){
+   var maxHits=Math.max(1,bots[0][1]);
+   var botRows=bots.map(function(entry){
+    var track=el('div',{className:'bar-track'});
+    track.appendChild(el('div',{className:'bar-fill',style:'width:'+Math.round((entry[1]/maxHits)*100)+'%'}));
+    return [entry[0],String(entry[1]),track];
+   });
+   box.appendChild(buildTable(['Bot Family','Hits','Share'],botRows));
+  }
+  if(Array.isArray(res.topWastedTargets)&&res.topWastedTargets.length>0){
+   var h=el('h4',{style:'margin:10px 0 6px;font-size:12px'},'Top Crawl Waste Targets');
+   box.appendChild(h);
+   box.appendChild(buildTable(['Status + Path','Hits'],res.topWastedTargets.slice(0,15).map(function(w){return [w.target,String(w.hits)];})));
+  }
+ }
+
+ function renderGscResults(res){
+  var box=document.getElementById('gsc-results');
+  clear(box);
+  var s=res.summary||{};
+  var kpis=el('div',{className:'kpis',style:'margin-top:10px'});
+  [
+   ['Rows',s.rowCount||0],
+   ['Quick Wins',s.quickWinCount||0],
+   ['Low CTR',s.lowCtrCount||0],
+   ['Cannibalization',s.cannibalizationCount||0]
+  ].forEach(function(pair){
+   var c=el('div',{className:'kpi'});
+   c.appendChild(el('div',{className:'kpi-label'},pair[0]));
+   c.appendChild(el('div',{className:'kpi-val'},String(pair[1])));
+   kpis.appendChild(c);
+  });
+  box.appendChild(kpis);
+  if(Array.isArray(res.quickWins)&&res.quickWins.length>0){
+   box.appendChild(el('h4',{style:'margin:10px 0 6px;font-size:12px'},'Quick Wins (Pos 4-15)'));
+   box.appendChild(buildTable(['Query','Pos','Impr','Upside Clicks'],res.quickWins.slice(0,12).map(function(q){
+    return [q.query,Number(q.position).toFixed(1),String(q.impressions),'+'+q.upsideClicks];
+   })));
+  }
+  if(Array.isArray(res.cannibalizationConflicts)&&res.cannibalizationConflicts.length>0){
+   box.appendChild(el('h4',{style:'margin:10px 0 6px;font-size:12px'},'Cannibalization Conflicts'));
+   box.appendChild(buildTable(['Query','Pages','Dominant Share'],res.cannibalizationConflicts.slice(0,10).map(function(c){
+    return [c.query,String((c.pages||[]).length),Math.round((c.dominantShare||0)*100)+'%'];
+   })));
+  }
+ }
+
+ async function loadActiveTab(){
+  if(state.tab==='pages')await loadPages();
+  else if(state.tab==='graph')await loadGraph();
+  else if(state.tab==='findings')await loadFindings();
+  else if(state.tab==='geo')await loadGeo();
+  else if(state.tab==='architecture')await loadArchitecture();
+  else if(state.tab==='diff')await runDiff();
+  else if(state.tab==='patches')await loadPatches();
+ }
+
  async function loadOverview(){
   if(!state.snapshotId){
    state.overview=null;
+   renderExecStrip();
    renderSlices();
    renderKpis();
    return;
   }
   state.overview=await apiGet('/api/snapshots/'+state.snapshotId+'/overview');
+  renderExecStrip();
   renderSlices();
   renderKpis();
  }
 
- async function refreshSnapshots(selectNewest){
-  var data=await apiGet('/api/snapshots');
-  state.snapshots=data.snapshots||[];
+ function populateSnapshotSelectors(selectNewest){
   var sel=document.getElementById('snapshot-select');
   var diffBefore=document.getElementById('diff-before');
   var diffAfter=document.getElementById('diff-after');
   [sel,diffBefore,diffAfter].forEach(clear);
-  state.snapshots.forEach(function(s){
+  var visible=state.projectOrigin==='all'
+   ?state.snapshots
+   :state.snapshots.filter(function(s){return s.origin===state.projectOrigin;});
+  visible.forEach(function(s){
    var label='#'+s.id+' — '+s.origin+' ('+s.crawled_pages+' URLs)';
    sel.appendChild(el('option',{value:String(s.id)},label));
    diffBefore.appendChild(el('option',{value:String(s.id)},label));
    diffAfter.appendChild(el('option',{value:String(s.id)},label));
   });
-  if(state.snapshots.length>0){
-   if(selectNewest||!state.snapshotId||!state.snapshots.some(function(s){return s.id===state.snapshotId;})){
-    state.snapshotId=state.snapshots[0].id;
+  if(visible.length>0){
+   if(selectNewest||!state.snapshotId||!visible.some(function(s){return s.id===state.snapshotId;})){
+    state.snapshotId=visible[0].id;
    }
    sel.value=String(state.snapshotId);
-   if(state.snapshots.length>=2){
-    diffBefore.value=String(state.snapshots[1].id);
-    diffAfter.value=String(state.snapshots[0].id);
+   if(visible.length>=2){
+    diffBefore.value=String(visible[1].id);
+    diffAfter.value=String(visible[0].id);
    }
   }else{
    state.snapshotId=null;
   }
+ }
+
+ async function refreshSnapshots(selectNewest){
+  var results=await Promise.all([apiGet('/api/snapshots'),apiGet('/api/projects')]);
+  state.snapshots=results[0].snapshots||[];
+  state.projects=results[1].projects||[];
+  var projSel=document.getElementById('project-select');
+  if(projSel){
+   clear(projSel);
+   projSel.appendChild(el('option',{value:'all'},'All Projects ('+state.projects.length+')'));
+   state.projects.forEach(function(p){
+    projSel.appendChild(el('option',{value:p.origin},p.origin+' ('+p.snapshotCount+')'));
+   });
+   if(state.projectOrigin!=='all'&&!state.projects.some(function(p){return p.origin===state.projectOrigin;})){
+    state.projectOrigin='all';
+   }
+   projSel.value=state.projectOrigin;
+  }
+  populateSnapshotSelectors(selectNewest);
   await loadOverview();
-  if(state.tab==='pages')await loadPages();
-  else if(state.tab==='graph')await loadGraph();
-  else if(state.tab==='findings')await loadFindings();
-  else if(state.tab==='diff')await runDiff();
-  else if(state.tab==='patches')await loadPatches();
+  await loadActiveTab();
  }
 
  function showProgress(text,isError){
@@ -1211,15 +1637,21 @@ export const uiClientScript=`(function(){
    var p=state.meta.activeJob.progress||{};
    showProgress('Crawling: '+(p.crawled||0)+' / '+(p.maxPages||'?')+' pages...',false);
   }
+  document.getElementById('project-select').addEventListener('change',async function(e){
+   state.projectOrigin=e.target.value||'all';
+   populateSnapshotSelectors(true);
+   state.offset=0;
+   state.selectedUrl=null;
+   await loadOverview();
+   await loadActiveTab();
+   await loadInspector(null);
+  });
   document.getElementById('snapshot-select').addEventListener('change',async function(e){
    state.snapshotId=Number(e.target.value);
    state.offset=0;
    state.selectedUrl=null;
    await loadOverview();
-   if(state.tab==='pages')await loadPages();
-   else if(state.tab==='graph')await loadGraph();
-   else if(state.tab==='findings')await loadFindings();
-   else if(state.tab==='patches')await loadPatches();
+   await loadActiveTab();
    await loadInspector(null);
   });
   document.getElementById('refresh-btn').addEventListener('click',function(){refreshSnapshots(false);});
@@ -1229,16 +1661,39 @@ export const uiClientScript=`(function(){
     window.location.href='/api/snapshots/'+state.snapshotId+'/export?format='+fmt;
    });
   });
+  var buildReportUrl=function(download){
+   if(!state.snapshotId)return null;
+   var qs=new URLSearchParams();
+   var c=document.getElementById('report-client').value.trim();
+   var a=document.getElementById('report-agency').value.trim();
+   var p=document.getElementById('report-prepared').value.trim();
+   if(c)qs.set('client',c);
+   if(a)qs.set('agency',a);
+   if(p)qs.set('preparedFor',p);
+   if(download)qs.set('download','1');
+   return '/api/snapshots/'+state.snapshotId+'/report?'+qs.toString();
+  };
+  document.getElementById('open-report-btn').addEventListener('click',function(){
+   var bar=document.getElementById('report-bar');
+   bar.className=bar.className.indexOf('hidden')>=0?'report-bar':'report-bar hidden';
+  });
+  document.getElementById('report-close-btn').addEventListener('click',function(){
+   document.getElementById('report-bar').className='report-bar hidden';
+  });
+  document.getElementById('report-preview-btn').addEventListener('click',function(){
+   var u=buildReportUrl(false);
+   if(u)window.open(u,'_blank','noopener,noreferrer');
+  });
+  document.getElementById('report-download-btn').addEventListener('click',function(){
+   var u=buildReportUrl(true);
+   if(u)window.location.href=u;
+  });
   document.querySelectorAll('.tab-btn').forEach(function(btn){
    btn.addEventListener('click',function(){
     state.tab=btn.getAttribute('data-tab');
     updateTabUi();
     renderSlices();
-    if(state.tab==='pages')loadPages();
-    else if(state.tab==='graph')loadGraph();
-    else if(state.tab==='findings')loadFindings();
-    else if(state.tab==='diff')runDiff();
-    else if(state.tab==='patches')loadPatches();
+    loadActiveTab();
    });
   });
   document.querySelectorAll('[data-view-jump]').forEach(function(btn){
@@ -1246,11 +1701,59 @@ export const uiClientScript=`(function(){
     state.tab=btn.getAttribute('data-view-jump');
     updateTabUi();
     renderSlices();
-    if(state.tab==='graph')loadGraph();
-    else if(state.tab==='findings')loadFindings();
-    else if(state.tab==='diff')runDiff();
-    else if(state.tab==='patches')loadPatches();
+    loadActiveTab();
    });
+  });
+  document.getElementById('log-file').addEventListener('change',async function(e){
+   var file=e.target.files&&e.target.files[0];
+   if(file)document.getElementById('log-input').value=await file.text();
+  });
+  document.getElementById('log-sample-btn').addEventListener('click',function(){
+   document.getElementById('log-input').value=[
+    '66.249.66.1 - - [30/Nov/2026:12:00:01 +0000] "GET / HTTP/1.1" 200 18420 "-" "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"',
+    '23.98.142.10 - - [30/Nov/2026:12:00:03 +0000] "GET /llms.txt HTTP/1.1" 200 1420 "-" "Mozilla/5.0 AppleWebKit/537.36; compatible; OAI-SearchBot/1.0"',
+    '34.210.11.4 - - [30/Nov/2026:12:00:05 +0000] "GET /about?utm_source=test HTTP/1.1" 301 512 "-" "Mozilla/5.0 AppleWebKit/537.36; compatible; GPTBot/1.0"',
+    '44.22.10.9 - - [30/Nov/2026:12:00:08 +0000] "GET /missing-page HTTP/1.1" 404 920 "-" "Mozilla/5.0 (compatible; PerplexityBot/1.0)"',
+    '52.14.88.2 - - [30/Nov/2026:12:00:10 +0000] "GET /api/error HTTP/1.1" 500 320 "-" "Mozilla/5.0 AppleWebKit/537.36; compatible; ClaudeBot/1.0"'
+   ].join('\\n');
+  });
+  document.getElementById('log-run-btn').addEventListener('click',async function(){
+   var box=document.getElementById('log-results');
+   clear(box);
+   try{
+    var rawLog=document.getElementById('log-input').value;
+    var format=document.getElementById('log-format').value;
+    var res=await apiMutate('POST','/api/tools/access-logs',{rawLog:rawLog,format:format,...(state.snapshotId?{snapshotId:state.snapshotId}:{})});
+    renderLogResults(res);
+   }catch(err){
+    box.appendChild(el('div',{className:'b-err',style:'padding:8px;border-radius:6px'},err.message));
+   }
+  });
+  document.getElementById('gsc-file').addEventListener('change',async function(e){
+   var file=e.target.files&&e.target.files[0];
+   if(file)document.getElementById('gsc-input').value=await file.text();
+  });
+  document.getElementById('gsc-sample-btn').addEventListener('click',function(){
+   document.getElementById('gsc-input').value=[
+    'Query,Page,Clicks,Impressions,Position',
+    'technical seo audit,https://example.com/seo,14,1200,6.2',
+    'technical seo audit,https://example.com/blog/seo,8,650,9.4',
+    'llms txt validator,https://example.com/tools/llms,5,840,7.8',
+    'core web vitals guide,https://example.com/cwv,2,500,11.5'
+   ].join('\\n');
+  });
+  document.getElementById('gsc-run-btn').addEventListener('click',async function(){
+   var box=document.getElementById('gsc-results');
+   clear(box);
+   try{
+    var csvText=document.getElementById('gsc-input').value;
+    var source=document.getElementById('gsc-source').value;
+    var minImpressions=Number(document.getElementById('gsc-min-impr').value)||50;
+    var res=await apiMutate('POST','/api/tools/webmaster-csv',{csvText:csvText,source:source,minImpressions:minImpressions});
+    renderGscResults(res);
+   }catch(err){
+    box.appendChild(el('div',{className:'b-err',style:'padding:8px;border-radius:6px'},err.message));
+   }
   });
   document.getElementById('graph-layout').addEventListener('change',function(e){
    state.graphLayout=e.target.value;
@@ -1394,7 +1897,8 @@ export const uiClientScript=`(function(){
     await apiMutate('POST','/api/audit/start',{
      startUrl:document.getElementById('audit-url').value.trim(),
      maxPages:Number(document.getElementById('audit-max-pages').value)||100,
-     checkOutlinks:document.getElementById('audit-outlinks').checked
+     checkOutlinks:document.getElementById('audit-outlinks').checked,
+     renderJs:document.getElementById('audit-render-js').checked
     });
    }catch(err){
     showProgress(err.message,true);

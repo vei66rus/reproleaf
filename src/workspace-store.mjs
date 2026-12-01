@@ -87,12 +87,64 @@ const allowedSortColumns=new Map([
 ]);
 
 function collectSnapshotFindings(crawlReport){
+ const raw=[];
+ for(const f of crawlReport?.profile?.findings||[])raw.push(f);
+ for(const f of crawlReport?.anomalies?.findings||[])raw.push(f);
+ for(const f of crawlReport?.nearDuplicates?.findings||[])raw.push(f);
+ for(const f of crawlReport?.renderDiff?.findings||[])raw.push(f);
+ for(const f of crawlReport?.outlinks?.findings||[])raw.push(f);
+ for(const f of crawlReport?.audit?.topIssues||[])raw.push(f);
  const findings=[];
- for(const f of crawlReport?.profile?.findings||[])findings.push(f);
- for(const f of crawlReport?.anomalies?.findings||[])findings.push(f);
- for(const f of crawlReport?.renderDiff?.findings||[])findings.push(f);
- for(const f of crawlReport?.outlinks?.findings||[])findings.push(f);
+ const seen=new Set();
+ for(const f of raw){
+  if(!f)continue;
+  const target=String(f.url||(Array.isArray(f.urls)?f.urls[0]:'')||'');
+  const key=`${f.severity||'info'}|${f.code||'UNKNOWN'}|${target}|${f.message||''}`;
+  if(seen.has(key))continue;
+  seen.add(key);
+  findings.push(f);
+ }
  return findings;
+}
+
+function buildSummaryPayload(crawlReport,linkEquity){
+ return {
+  summary:crawlReport?.summary||{},
+  profile:crawlReport?.profile?.summary||{},
+  anomalies:crawlReport?.anomalies?.summary||{},
+  linkEquity:linkEquity?.summary||{},
+  ...(crawlReport?.outlinks?{outlinks:crawlReport.outlinks.summary||{}}:{}),
+  ...(crawlReport?.audit?{audit:crawlReport.audit}:{}),
+  ...(crawlReport?.nearDuplicates?{nearDuplicates:{summary:crawlReport.nearDuplicates.summary||{},clusters:(crawlReport.nearDuplicates.clusters||[]).slice(0,50)}}:{}),
+  ...(crawlReport?.renderDiff?{renderDiff:{summary:crawlReport.renderDiff.summary||{},pages:(crawlReport.renderDiff.pages||[]).slice(0,50)}}:{})
+ };
+}
+
+function clampScore(value){
+ return Math.max(0,Math.min(100,Math.round(value)));
+}
+
+function toFiniteScore(raw){
+ if(raw===null||raw===undefined||raw==='')return null;
+ const n=Number(raw);
+ return Number.isFinite(n)?clampScore(n):null;
+}
+
+function deriveSnapshotScores(snap,parsedSummary){
+ const s=parsedSummary?.audit?.scores;
+ const overall=toFiniteScore(s?.overall);
+ const technical=toFiniteScore(s?.technical);
+ if(overall!==null&&technical!==null){
+  return {
+   overall,
+   technical,
+   geo:toFiniteScore(s?.geo)
+  };
+ }
+ const errors=Number(snap?.errors??0);
+ const warnings=Number(snap?.warnings??0);
+ const fallbackTech=clampScore(100-Math.min(50,errors*8)-Math.min(25,warnings*2));
+ return {overall:fallbackTech,technical:fallbackTech,geo:null};
 }
 
 function writePagesAndEdges(db,snapshotId,pages,nodeEquityMap=null){
@@ -207,13 +259,7 @@ export function finalizeCrawlSnapshot(db,snapshotId,{crawlReport={},linkEquity=n
  const findings=collectSnapshotFindings(crawlReport);
  const errorCount=findings.filter(f=>f.severity==='error').length;
  const warningCount=findings.filter(f=>f.severity==='warning').length;
- const summaryPayload={
-  summary,
-  profile:crawlReport.profile?.summary||{},
-  anomalies:crawlReport.anomalies?.summary||{},
-  linkEquity:linkEquity?.summary||{},
-  ...(crawlReport.outlinks?{outlinks:crawlReport.outlinks.summary||{}}:{})
- };
+ const summaryPayload=buildSummaryPayload(crawlReport,linkEquity);
 
  db.exec('BEGIN');
  try{
@@ -357,6 +403,9 @@ export function getSnapshotOverview(db,snapshotId){
   if(Object.hasOwn(byStatus,row.status))byStatus[row.status]+=count;
  }
 
+ let parsedSummary={};
+ try{parsedSummary=JSON.parse(snap.summary_json||'{}');}catch{}
+
  return {
   id:snap.id,
   origin:snap.origin,
@@ -365,7 +414,8 @@ export function getSnapshotOverview(db,snapshotId){
   crawledPages:snap.crawled_pages,
   errors:snap.errors,
   warnings:snap.warnings,
-  summary:JSON.parse(snap.summary_json),
+  scores:deriveSnapshotScores(snap,parsedSummary),
+  summary:parsedSummary,
   slices:{
    totalPages:Number(sliceRow?.totalPages??0),
    status2xx:Number(sliceRow?.status2xx??0),
@@ -465,7 +515,7 @@ export function saveCrawlSnapshot(db,crawlReport,linkEquity=null,{createdAt=new 
    pages.length,
    errorCount,
    warningCount,
-   JSON.stringify({summary,profile:crawlReport.profile?.summary||{},anomalies:crawlReport.anomalies?.summary||{},linkEquity:linkEquity?.summary||{},...(crawlReport.outlinks?{outlinks:crawlReport.outlinks.summary||{}}:{})})
+   JSON.stringify(buildSummaryPayload(crawlReport,linkEquity))
   );
   const snapshotId=Number(snapRes.lastInsertRowid);
 
@@ -567,4 +617,230 @@ export function getSnapshotGraphData(db,snapshotId,{layout='radial',maxNodes=350
   maxNodes:safeMaxNodes,
   maxEdges:safeMaxEdges
  });
+}
+
+export function listProjects(db){
+ const rows=db.prepare('SELECT id, origin, start_url, created_at, crawled_pages, errors, warnings, summary_json FROM snapshots ORDER BY id ASC').all();
+ const groups=new Map();
+ for(const row of rows){
+  const key=String(row.origin||row.start_url||'unknown');
+  let parsedSummary={};
+  try{parsedSummary=JSON.parse(row.summary_json||'{}');}catch{}
+  const scores=deriveSnapshotScores(row,parsedSummary);
+  const point={
+   id:Number(row.id),
+   createdAt:String(row.created_at||''),
+   crawledPages:Number(row.crawled_pages??0),
+   errors:Number(row.errors??0),
+   warnings:Number(row.warnings??0),
+   overallScore:scores.overall,
+   technicalScore:scores.technical,
+   geoScore:scores.geo
+  };
+  if(!groups.has(key)){
+   groups.set(key,{
+    origin:key,
+    startUrl:String(row.start_url||''),
+    points:[]
+   });
+  }
+  const group=groups.get(key);
+  if(row.start_url)group.startUrl=String(row.start_url);
+  group.points.push(point);
+ }
+ return [...groups.values()]
+  .map(g=>{
+   const latest=g.points[g.points.length-1];
+   return {
+    origin:g.origin,
+    startUrl:g.startUrl,
+    snapshotCount:g.points.length,
+    latestSnapshotId:latest.id,
+    latestCreatedAt:latest.createdAt,
+    latestCrawledPages:latest.crawledPages,
+    latestErrors:latest.errors,
+    latestWarnings:latest.warnings,
+    latestOverallScore:latest.overallScore,
+    latestTechnicalScore:latest.technicalScore,
+    latestGeoScore:latest.geoScore,
+    trend:g.points.slice(-20)
+   };
+  })
+  .sort((a,b)=>b.latestSnapshotId-a.latestSnapshotId);
+}
+
+function queryDuplicateGroups(db,numericId,columnName){
+ const col=columnName==='h1'?'h1':'title';
+ const groups=db.prepare(`
+  SELECT LOWER(TRIM(${col})) AS norm, MAX(TRIM(${col})) AS value, COUNT(*) AS cnt
+  FROM url_nodes
+  WHERE snapshot_id = ? AND status >= 200 AND status < 300 AND TRIM(${col}) != ''
+  GROUP BY LOWER(TRIM(${col}))
+  HAVING COUNT(*) > 1
+  ORDER BY cnt DESC, norm ASC
+  LIMIT 50
+ `).all(numericId);
+ const urlsStmt=db.prepare(`SELECT url FROM url_nodes WHERE snapshot_id = ? AND status >= 200 AND status < 300 AND LOWER(TRIM(${col})) = ? ORDER BY depth ASC, url ASC LIMIT 20`);
+ return groups.map(g=>({
+  value:String(g.value||''),
+  count:Number(g.cnt??0),
+  urls:urlsStmt.all(numericId,g.norm).map(r=>String(r.url||''))
+ }));
+}
+
+function extractUrlSection(rawUrl){
+ try{
+  const segs=new URL(rawUrl).pathname.split('/').filter(Boolean);
+  return segs.length>0?`/${segs[0].toLowerCase()}`:'/';
+ }catch{
+  return '/';
+ }
+}
+
+function extractTopicTokens(rawUrl,title){
+ let pathPart='';
+ try{pathPart=new URL(rawUrl).pathname;}catch{pathPart=String(rawUrl||'');}
+ const combined=`${pathPart} ${title||''}`.toLowerCase();
+ return new Set(combined.split(/[^a-z0-9\u0400-\u04ff]+/i).filter(t=>t.length>=3));
+}
+
+export function getSnapshotArchitecture(db,snapshotId){
+ const numericId=Number(snapshotId);
+ const snap=db.prepare('SELECT id, origin, start_url, summary_json FROM snapshots WHERE id = ?').get(numericId);
+ if(!snap)return null;
+
+ let parsedSummary={};
+ try{parsedSummary=JSON.parse(snap.summary_json||'{}');}catch{}
+
+ const brokenInternalLinks=db.prepare(`
+  SELECT e.source_url AS sourceUrl, e.target_url AS targetUrl, e.anchor AS anchor, n.status AS status, n.final_url AS finalUrl
+  FROM link_edges e
+  JOIN url_nodes n ON n.snapshot_id = e.snapshot_id AND n.url = e.target_url
+  WHERE e.snapshot_id = ? AND e.is_internal = 1 AND (n.status >= 400 OR n.status = 0)
+  ORDER BY n.status DESC, e.source_url ASC, e.target_url ASC
+  LIMIT 200
+ `).all(numericId);
+
+ const redirectedInternalLinks=db.prepare(`
+  SELECT e.source_url AS sourceUrl, e.target_url AS targetUrl, e.anchor AS anchor, n.status AS status, n.final_url AS finalUrl
+  FROM link_edges e
+  JOIN url_nodes n ON n.snapshot_id = e.snapshot_id AND n.url = e.target_url
+  WHERE e.snapshot_id = ? AND e.is_internal = 1 AND ((n.status >= 300 AND n.status < 400) OR (TRIM(n.final_url) != '' AND RTRIM(n.final_url, '/') != RTRIM(n.url, '/')))
+  ORDER BY e.source_url ASC, e.target_url ASC
+  LIMIT 200
+ `).all(numericId);
+
+ const redirectPages=db.prepare(`
+  SELECT url, final_url AS finalUrl, status, depth
+  FROM url_nodes
+  WHERE snapshot_id = ? AND ((status >= 300 AND status < 400) OR (TRIM(final_url) != '' AND RTRIM(final_url, '/') != RTRIM(url, '/')))
+  ORDER BY depth ASC, url ASC
+  LIMIT 200
+ `).all(numericId);
+
+ const duplicateTitles=queryDuplicateGroups(db,numericId,'title');
+ const duplicateH1s=queryDuplicateGroups(db,numericId,'h1');
+
+ const targetRows=db.prepare(`
+  SELECT url, final_url, title, status, depth, click_depth, incoming_count, pagerank, canonical, robots_meta, x_robots_tag
+  FROM url_nodes
+  WHERE snapshot_id = ? AND status >= 200 AND status < 300 AND ((incoming_count = 0 AND depth > 0) OR COALESCE(click_depth, depth) >= 3)
+  ORDER BY CASE WHEN incoming_count = 0 AND depth > 0 THEN 0 ELSE 1 END ASC, COALESCE(click_depth, depth) DESC, pagerank ASC
+  LIMIT 80
+ `).all(numericId);
+
+ const donorRows=db.prepare(`
+  SELECT url, final_url, title, status, pagerank, incoming_count, canonical, robots_meta, x_robots_tag
+  FROM url_nodes
+  WHERE snapshot_id = ? AND status >= 200 AND status < 300
+  ORDER BY pagerank DESC, incoming_count DESC, depth ASC
+  LIMIT 120
+ `).all(numericId);
+
+ const isNodeIndexable=row=>classifyPageIndexability({
+  url:row.url,
+  finalUrl:row.final_url,
+  status:row.status,
+  canonical:row.canonical,
+  robotsMeta:row.robots_meta||'',
+  xRobotsTag:row.x_robots_tag||''
+ }).indexable;
+
+ const indexableDonors=donorRows
+  .filter(isNodeIndexable)
+  .map(d=>({
+   url:d.url,
+   title:d.title||'',
+   pageRank:Number(d.pagerank??0),
+   section:extractUrlSection(d.url),
+   tokens:extractTopicTokens(d.url,d.title)
+  }));
+
+ const existingEdges=new Set(
+  db.prepare('SELECT source_url, target_url FROM link_edges WHERE snapshot_id = ? AND is_internal = 1')
+   .all(numericId)
+   .map(e=>`${e.source_url}|${e.target_url}`)
+ );
+
+ const linkOpportunities=[];
+ for(const target of targetRows){
+  if(!isNodeIndexable(target))continue;
+  const targetSection=extractUrlSection(target.url);
+  const targetTokens=extractTopicTokens(target.url,target.title);
+  const candidates=[];
+  for(const donor of indexableDonors){
+   if(donor.url===target.url||existingEdges.has(`${donor.url}|${target.url}`))continue;
+   const sameSection=donor.section===targetSection?1:0;
+   const shared=[];
+   for(const tok of targetTokens){
+    if(donor.tokens.has(tok))shared.push(tok);
+   }
+   const score=sameSection*3+shared.length*2+donor.pageRank*10;
+   candidates.push({
+    url:donor.url,
+    title:donor.title,
+    pageRank:donor.pageRank,
+    sharedTopic:shared.slice(0,4).join(', ')||(sameSection?targetSection:'authority hub'),
+    score
+   });
+  }
+  candidates.sort((a,b)=>b.score-a.score||b.pageRank-a.pageRank);
+  if(candidates.length>0){
+   const isOrphan=Number(target.incoming_count??0)===0&&Number(target.depth??0)>0;
+   const depthVal=target.click_depth!==null&&target.click_depth!==undefined?Number(target.click_depth):Number(target.depth??0);
+   linkOpportunities.push({
+    targetUrl:target.url,
+    targetTitle:target.title||'',
+    reason:isOrphan?'Orphan page (0 internal inlinks)':`Deep page (click depth ${depthVal})`,
+    clickDepth:depthVal,
+    incomingCount:Number(target.incoming_count??0),
+    suggestedDonors:candidates.slice(0,2).map(({score,...rest})=>rest)
+   });
+  }
+  if(linkOpportunities.length>=30)break;
+ }
+
+ const nearDuplicates=parsedSummary.nearDuplicates&&typeof parsedSummary.nearDuplicates==='object'
+  ?parsedSummary.nearDuplicates
+  :{summary:{},clusters:[]};
+
+ return {
+  snapshotId:numericId,
+  summary:{
+   brokenInternalLinkCount:brokenInternalLinks.length,
+   redirectedInternalLinkCount:redirectedInternalLinks.length,
+   redirectPageCount:redirectPages.length,
+   duplicateTitleGroupCount:duplicateTitles.length,
+   duplicateH1GroupCount:duplicateH1s.length,
+   linkOpportunityCount:linkOpportunities.length,
+   nearDuplicateClusterCount:Array.isArray(nearDuplicates.clusters)?nearDuplicates.clusters.length:0
+  },
+  brokenInternalLinks,
+  redirectedInternalLinks,
+  redirectPages,
+  duplicateTitles,
+  duplicateH1s,
+  linkOpportunities,
+  nearDuplicates
+ };
 }
