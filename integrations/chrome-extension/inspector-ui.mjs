@@ -9,6 +9,7 @@ import {
  buildSavedUrlEntry,
  buildShareableAuditCardSvg,
  buildStandaloneAuditHtml,
+ buildWebSuiteDeepLink,
  buildWorkbenchHandoffPayload,
  computeHistoryDelta,
  exportImagesCsv,
@@ -693,7 +694,10 @@ export function initInspectorUi({mode='popup'}={}){
   body.appendChild(el('section',{className:'rl-card'},[
    el('div',{className:'rl-card-head'},[
     el('h2',{className:'rl-card-title'},`Findings (${evalRes.findings.length})`),
-    el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'ov-copy-prompt'},extCopy[locale].copyPromptBtn)
+    el('div',{className:'rl-actions'},[
+     el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'ov-copy-prompt'},extCopy[locale].copyPromptBtn),
+     makeExtLink(buildWebSuiteDeepLink(locale,'explorer',activeSnapshot?.url||''),extCopy[locale].openExplorerWebBtn)
+    ])
    ]),
    findingsList
   ]));
@@ -865,7 +869,8 @@ export function initInspectorUi({mode='popup'}={}){
    el('div',{className:'rl-kpi'},[el('div',{className:'rl-kpi-val'},model.overview?.wordCount??0),el('div',{className:'rl-kpi-lbl'},t.mWords)])
   ]));
 
-  const deepUrl=locale==='ru'?'https://evolkov.tech/tools/reproleaf/#url-check':'https://evolkov.tech/en/tools/reproleaf/#url-check';
+  const deepDonorUrl=buildWebSuiteDeepLink(locale,'donor',activeSnapshot?.url||'');
+  const deepExplorerUrl=buildWebSuiteDeepLink(locale,'explorer',activeSnapshot?.url||'');
   body.appendChild(el('div',{className:'rl-toolbar'},[
    el('div',{className:'rl-actions'},[
     el('button',{type:'button',className:`rl-btn rl-btn-sm rl-btn-primary${activeHighlight==='toxic-outbound'?' active':''}`,id:'dn-hl-toxic'},t.hlToxicBtn),
@@ -873,7 +878,8 @@ export function initInspectorUi({mode='popup'}={}){
     el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'dn-copy-md'},t.copyDonorMdBtn),
     el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'dn-copy-json'},t.copyDonorJsonBtn),
     el('button',{type:'button',className:'rl-btn rl-btn-sm',id:'dn-send-workbench'},t.sendWorkbenchBtn),
-    makeExtLink(deepUrl,t.openDeepDonorWebBtn)
+    makeExtLink(deepDonorUrl,t.openDeepDonorWebBtn),
+    makeExtLink(deepExplorerUrl,t.openExplorerWebBtn)
    ])
   ]));
 
@@ -1720,8 +1726,9 @@ export function initInspectorUi({mode='popup'}={}){
    try{
     const exported=buildCompetitorOrSerpExport(activeSnapshot);
     await navigator.clipboard.writeText(JSON.stringify(exported.payload,null,2));
-    const slug=exported.mode==='serp-cluster'?'serp-clusterer':'geo-readiness-checker';
-    const targetUrl=resolveWebPanelUrl(locale,slug);
+    const targetUrl=exported.mode==='serp-cluster'
+     ?resolveWebPanelUrl(locale,'serp-clusterer')
+     :buildWebSuiteDeepLink(locale,'explorer',activeSnapshot?.url||'');
     if(globalThis.chrome?.tabs?.create)await chrome.tabs.create({url:targetUrl});
     setStatus(t.copiedAndWeb);
    }catch{

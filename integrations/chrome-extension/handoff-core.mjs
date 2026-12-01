@@ -113,6 +113,7 @@ export const extCopy={
   copyDonorMdBtn:'Скопировать MD-отчёт донора',
   copyDonorJsonBtn:'Скопировать Donor JSON',
   openDeepDonorWebBtn:'RDAP + Wayback на evolkov.tech',
+  openExplorerWebBtn:'Site Explorer на evolkov.tech',
   serpBarLabel:'Панель действий в выдаче SERP (домен + кнопка)',
   copiedDonorMd:'Markdown-отчёт по донору скопирован.',
   copiedDonorJson:'JSON-отчёт донора скопирован.'
@@ -231,6 +232,7 @@ export const extCopy={
   copyDonorMdBtn:'Copy Donor MD Report',
   copyDonorJsonBtn:'Copy Donor JSON',
   openDeepDonorWebBtn:'Deep RDAP + Wayback on evolkov.tech',
+  openExplorerWebBtn:'Open in Site Explorer',
   serpBarLabel:'SERP action bar & summary overlay',
   copiedDonorMd:'Donor Markdown report copied.',
   copiedDonorJson:'Donor vetting JSON copied.'
@@ -242,6 +244,25 @@ export function resolveWebPanelUrl(locale='en',toolSlug='geo-readiness-checker')
  return locale==='ru'
   ?`https://evolkov.tech/tools/${cleanSlug}/`
   :`https://evolkov.tech/en/tools/${cleanSlug}/`;
+}
+
+export function buildWebSuiteDeepLink(locale='en',mode='explorer',target=''){
+ const base=locale==='ru'?'https://evolkov.tech/tools/reproleaf/':'https://evolkov.tech/en/tools/reproleaf/';
+ const raw=String(target||'').trim();
+ if(!raw)return `${base}#url-check`;
+ if(/^[a-z][a-z0-9+.-]*:/i.test(raw)&&!/^https?:\/\//i.test(raw))return `${base}#url-check`;
+ try{
+  const parsed=new URL(/^https?:\/\//i.test(raw)?raw:`https://${raw}`);
+  if((parsed.protocol!=='http:'&&parsed.protocol!=='https:')||parsed.username||parsed.password)return `${base}#url-check`;
+  const host=parsed.hostname.toLowerCase().replace(/^www\./,'');
+  if(!host||!host.includes('.')||!/^[a-z0-9.-]{2,253}$/.test(host))return `${base}#url-check`;
+  if(mode==='donor'){
+   return `${base}?mode=donor&url=${encodeURIComponent(parsed.href)}#url-check`;
+  }
+  return `${base}?mode=explorer&domain=${encodeURIComponent(host)}#url-check`;
+ }catch{
+  return `${base}#url-check`;
+ }
 }
 
 const CHAR_NARROW=new Set(['i','l','I','j','t','f','r','.',',',':',';','!','|','\'',' ']);

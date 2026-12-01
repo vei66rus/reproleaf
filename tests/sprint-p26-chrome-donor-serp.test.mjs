@@ -7,6 +7,7 @@ import {
  buildDetailedInspection,
  buildSavedUrlEntry,
  buildShareableAuditCardSvg,
+ buildWebSuiteDeepLink,
  buildWorkbenchHandoffPayload,
  evaluateDonorVetting,
  extCopy,
@@ -159,4 +160,31 @@ test('Sprint P26 single-page donor handoff payload passes POST /api/bridge/hando
   await srv.close();
   await rm(tmpDir,{recursive:true,force:true});
  }
+});
+
+test('Sprint P30 buildWebSuiteDeepLink formats explorer and donor URLs for evolkov.tech',()=>{
+ assert.equal(
+  buildWebSuiteDeepLink('en','explorer','https://www.stripe.com/payments'),
+  'https://evolkov.tech/en/tools/reproleaf/?mode=explorer&domain=stripe.com#url-check'
+ );
+ assert.equal(
+  buildWebSuiteDeepLink('ru','donor','https://example.com/blog'),
+  'https://evolkov.tech/tools/reproleaf/?mode=donor&url=https%3A%2F%2Fexample.com%2Fblog#url-check'
+ );
+ assert.equal(
+  buildWebSuiteDeepLink('en','explorer','javascript:alert(1)'),
+  'https://evolkov.tech/en/tools/reproleaf/#url-check'
+ );
+ assert.equal(
+  buildWebSuiteDeepLink('en','explorer','javascript:123'),
+  'https://evolkov.tech/en/tools/reproleaf/#url-check'
+ );
+ assert.equal(
+  buildWebSuiteDeepLink('en','donor','https://user:pass@evil.com/page'),
+  'https://evolkov.tech/en/tools/reproleaf/#url-check'
+ );
+ assert.equal(
+  buildWebSuiteDeepLink('en','explorer','ftp://evil.com/path'),
+  'https://evolkov.tech/en/tools/reproleaf/#url-check'
+ );
 });
