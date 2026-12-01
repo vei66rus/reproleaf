@@ -122,7 +122,7 @@ test('Chrome and VS Code extension validators and deterministic ZIP packager suc
 
  const vscodeCheck=await validateVscodeExtension(vscodeDir);
  assert.equal(vscodeCheck.ok,true,vscodeCheck.errors.join('; '));
- assert.equal(vscodeCheck.packageJson.version,'2.0.0');
+ assert.equal(vscodeCheck.packageJson.version,'3.0.0');
 
  for(const rel of ['handoff-core.mjs','dom-capture.mjs','inspector-ui.mjs','popup.js','sidepanel.js']){
   execFileSync(process.execPath,['--check',path.join(chromeDir,rel)],{stdio:'pipe'});

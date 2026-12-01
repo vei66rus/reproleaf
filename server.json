@@ -1,17 +1,17 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
   "name": "io.github.vei66rus/reproleaf",
-  "description": "Deterministic technical SEO, GEO, llms.txt, JSON-LD, AI crawler, and mobile UI MCP server.",
+  "description": "Local-first technical SEO crawler, AI/GEO auditor, 24/7 watch monitor, client reports, and MCP server.",
   "repository": {
     "url": "https://github.com/vei66rus/reproleaf",
     "source": "github"
   },
-  "version": "2.3.1",
+  "version": "3.0.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "reproleaf",
-      "version": "2.3.1",
+      "version": "3.0.0",
       "transport": {
         "type": "stdio"
       }

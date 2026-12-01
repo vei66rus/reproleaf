@@ -2,7 +2,7 @@
   "name": "reproleaf-seo-linter",
   "displayName": "Reproleaf SEO & GEO Linter",
   "description": "Real-time HTML, Markdown, llms.txt, JSON-LD, E-E-A-T, RAG, Answer-First and Quick-Fix diagnostics.",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "publisher": "vei66rus",
   "license": "MIT",
   "homepage": "https://evolkov.tech/tools/reproleaf",

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.0 - 2026-12-01
+
+- **Workbench Full Power:** Unlocked multi-project trendlines (`GET /api/projects`), `AI & GEO` readiness view, `Architecture` hub-and-orphan link matcher (`GET /api/snapshots/:id/architecture`), and interactive `Logs & GSC` workbench analyzers (`POST /api/tools/access-logs`, `POST /api/tools/webmaster-csv`).
+- **Executive Client Reports:** Added print-ready standalone white-label HTML/PDF client reports (`GET /api/snapshots/:id/report`) with SVG health ring gauge, indexability breakdown, historical trend sparkline, priority hints, AI bot policy matrix, and strict CSP (`default-src 'none'`).
+- **Reproleaf Watch (24/7 Monitoring & Alerts):** Added SQLite monitor persistence (`watch_monitors`, `watch_runs`), background scheduler (`--allow-network`), `robots.txt` / `/llms.txt` / TTFB / `noindex` / canonical / title / H1 regression diffs, SSRF-guarded Slack/Webhook/Telegram alert delivery, and Workbench `Watch (24/7)` tab + CLI `--check-llms`, `--save`, `--webhook`, `--slack`, `--telegram-chat` flags.
+- **Chrome MV3 4-in-1 Extension (`3.0.0`):** Redesigned into a flat 2-column Ahrefs-style light UI (`activeTab`, `scripting`, `sidePanel`, `storage` only) adding SERP pixel widths, live Google SERP snippet preview, live Core Web Vitals + LCP element highlight, same-origin broken link checker, oversized image detector, and streaming Raw HTML vs Rendered DOM diff.
+
 ## 2.3.1 - 2026-11-16
 
 - Show a short localized no-pair status for after, added and removed metrics when only one XML sitemap is supplied. Preserve numeric zero for an actual unchanged comparison and keep the JSON contract unchanged.

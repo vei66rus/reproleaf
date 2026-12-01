@@ -49,21 +49,23 @@ Public read-only hosted MCP gateway (no installation required): `https://evolkov
 | Broken outbound link checker | Built-in (`HEAD` + `GET`, rate-limited) | Built-in | Built-in |
 | Auto-generated fix patches (`llms.txt`, `nginx`, `.htaccess`, JSON-LD) | Built-in (`npx reproleaf generate` + `Copy fix`) | Manual export only | Manual export only |
 | JS Rendering & Core Web Vitals (`--render-js` LCP/CLS/JS weight) | Built-in (Playwright + hydration diff) | Chrome headless (Paid) | Built-in |
-| Live SERP Top-10 & AI Overview brief (no proxies) | Chrome MV3 8-Tab Popup + Side Panel (`activeTab`) | Manual export only | Manual / API |
+| Live SERP Top-10 & AI Overview brief (no proxies) | Chrome MV3 8-Tab Popup & Side Panel (`activeTab`) | Manual export only | Manual / API |
 | Custom CSS/Regex extraction & SimHash near-duplicates | Built-in (`--extract`, `duplicates`) | Paid only | Custom extraction (Paid) |
-| 4-Source Reconciliation (`Crawl x Sitemap x GSC x Logs`) | Built-in (`npx reproleaf reconcile`) | API integrations (Paid) | Built-in |
+| 4-Source Reconciliation (`Crawl x Sitemap x GSC x Logs`) | Built-in (`npx reproleaf reconcile` + Workbench tab) | API integrations (Paid) | Built-in |
 | Visual Site Architecture Graph (Canvas + PNG) | Built-in (`Site Graph` in UI: Radial/Tree/Force + PNG) | Force-directed diagram (Paid) | Built-in |
 | 28-Day CrUX & PSI Field CWV (`LCP`, `INP`, `CLS`, `TTFB`) | Built-in (`--psi`, `crux`, UI Inspector) | Paid API integration | Paid integration |
-| Internal PageRank & orphan detection | Built-in | Post-crawl (Paid only) | Built-in |
-| GEO: `llms.txt`, AI crawler split & non-JS check | Built-in | Partial custom extraction | Limited |
+| Internal PageRank & link opportunity matching | Built-in (`Architecture` tab + donor hubs) | Post-crawl (Paid only) | Built-in |
+| 24/7 Change Monitor & Instant Alerts | Built-in (`Watch (24/7)`: Webhook, Slack, Telegram) | Paid add-on ($49+/mo tools) | Paid add-on |
+| White-Label Print / PDF Executive Client Report | Built-in (`Client Report` standalone HTML / A4 PDF) | Manual export only | Paid subscription |
+| GEO: `llms.txt`, AI crawler split & non-JS diff | Built-in (`AI & GEO` tab + Raw HTML vs JS Diff) | Partial custom extraction | Limited |
 | Local MCP Server (Claude / Cursor / Codex) | Built-in (`46+` tools) | No | No |
 | GitHub Actions CI & SARIF export | Built-in | CLI headless (Paid) | No |
 | Offline browser tools & privacy | 100% local / client-side | Desktop local | Desktop local |
 | Cost | Free (`MIT`) | Free (500 URLs) | ~$259 / year |
 
-## Version 2.3.1
+## Version 3.0.0
 
-Includes the unified `reproleaf audit` workflow, interactive HTML/CSV reports, and grouped CLI help alongside optional static-HTML inventory observations and XML sitemap comparison. See [CHANGELOG.md](CHANGELOG.md) for detailed release history (`2.1.0` – `2.3.1`) and saved-crawl inventory notes.
+Introduces the full **Reproleaf Workbench Pro UI** (`AI & GEO`, `Architecture` with donor-hub link opportunities, `Logs & GSC` analyzer, multi-project health trendlines, white-label print/PDF **Executive Client Report**, and built-in **Watch 24/7** SEO & AI/GEO monitoring with Webhook/Slack/Telegram alerts) plus the flat 2-column Ahrefs-style **Chrome MV3 Extension** featuring Google SERP Preview, live CWV, `/llms.txt` + AI bot probe, broken link checker, and streaming Raw HTML vs Rendered DOM diff. See [CHANGELOG.md](CHANGELOG.md) for complete release history.
 
 ### Local static accessibility audit
 

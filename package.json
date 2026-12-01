@@ -1,6 +1,6 @@
 {
   "name": "reproleaf",
-  "version": "2.3.1",
+  "version": "3.0.0",
   "mcpName": "io.github.vei66rus/reproleaf",
   "publishConfig": {
     "access": "public"
@@ -10,7 +10,7 @@
     "reproleaf": "./src/cli.mjs",
     "reproleaf-mcp": "./src/mcp.mjs"
   },
-  "description": "Deterministic SEO, GEO, HTML, Schema.org, OpenGraph, AI crawler, and mobile UI verification MCP server and CLI.",
+  "description": "Local-first technical SEO crawler, AI/GEO auditor, 24/7 watch monitor, Chrome MV3 extension, client reports, and MCP server.",
   "keywords": [
     "seo",
     "geo",
@@ -18,6 +18,10 @@
     "mcp",
     "mcp-server",
     "technical-seo",
+    "chrome-extension",
+    "core-web-vitals",
+    "seo-crawler",
+    "seo-monitoring",
     "json-ld",
     "robots-txt",
     "ai-search",
