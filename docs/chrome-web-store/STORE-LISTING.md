@@ -98,9 +98,9 @@ Provide on-demand, user-initiated on-page SEO, AI search readiness (robots.txt /
 
 ### Permission Justifications
 - **`activeTab`:** Required to read DOM metadata, performance timing, headings, links, images, and structured data of the single tab currently open when the user explicitly clicks the extension icon or inspect button, without requesting broad host permissions.
-- **`scripting`:** Required to execute self-contained DOM inspection, on-page highlight overlays (LCP element, missing alt, oversized images, broken links), and user-triggered same-origin `/robots.txt`, `/llms.txt`, raw HTML diff, and internal link status checks inside the active tab only on user action.
+- **`scripting`:** Required to execute self-contained DOM inspection, on-page highlight overlays (LCP element, missing alt, oversized images, broken links, and user-triggered Google SERP position numbers/domain highlighting), and user-triggered same-origin `/robots.txt`, `/llms.txt`, raw HTML diff, and internal link status checks inside the active tab only on user action.
 - **`sidePanel`:** Required to open and render the docked Chrome Side Panel view so users can keep inspection results open while navigating between pages in the tab.
-- **`storage`:** Uses `chrome.storage.session` exclusively in memory to pass the current tab's captured inspection snapshot between the popup action and the Chrome Side Panel within the active browser session. Zero `storage.local` or `storage.sync` persistence of browsing data.
+- **`storage`:** Uses `chrome.storage.session` in memory to pass the current tab's captured inspection snapshot between the popup action and the Chrome Side Panel, and `chrome.storage.local` strictly on-device to store user-bookmarked URLs in Saved URLs and Local Search Simulator preferences (location, domain, language, highlight list). Zero browsing history is tracked or transmitted externally.
 
 ### Remote Code Certification
 - Answer: **No, I am not using Remote code.** (All UI modules and logic are packaged locally under strict CSP `script-src 'self'; object-src 'self'`.)

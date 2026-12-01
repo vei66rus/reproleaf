@@ -19,9 +19,43 @@ export const extCopy={
    schema:'Schema',
    social:'Соцсети',
    geo:'AI и GEO',
-   serp:'SERP'
+   serp:'SERP',
+   saved:'Сохранённые',
+   searchTools:'Поиск / SERP'
   },
   langLabel:'EN',
+  saveUrlBtn:'+ Сохранить URL',
+  savedUrlBtn:'Сохранено',
+  copyUrlsBtn:'Копировать URL',
+  clearAllBtn:'Очистить',
+  savedEmpty:'Нет сохранённых URL. Нажмите «+ Сохранить URL», чтобы добавить текущую страницу.',
+  savedAdded:'URL добавлен в сохранённые.',
+  savedCleared:'Список сохранённых URL очищен.',
+  urlsCopied:'Список URL скопирован.',
+  searchSettingsTitle:'Настройки выдачи SERP',
+  positionNumbersLabel:'Номера позиций (#1..#10)',
+  applySerpBtn:'Применить к SERP',
+  clearSerpBtn:'Снять разметку',
+  exportSerpCsvBtn:'Экспорт SERP CSV',
+  localSimTitle:'Симулятор локального поиска',
+  resetBtn:'Сброс',
+  queryLabel:'Запрос',
+  queryPlaceholder:'Введите поисковый запрос…',
+  locationLabel:'Локация',
+  customLocationPlaceholder:'Например: Austin,Texas,United States',
+  domainLabel:'Домен',
+  languageLabel:'Язык',
+  deviceLabel:'Устройство',
+  searchBtn:'Поиск',
+  copyUrlBtn:'Копировать URL',
+  highlightResultsTitle:'Подсветка доменов в выдаче',
+  highlightPlaceholder:'Один домен или путь на строку (например: evolkov.tech)',
+  serpOverlayDone:'Разметка SERP применена:',
+  serpOverlayNotSerp:'Откройте страницу результатов Google Search, чтобы пронумеровать и подсветить позиции.',
+  serpOverlayCleared:'Разметка SERP снята.',
+  urlCopied:'URL поиска скопирован в буфер обмена.',
+  enterQueryMsg:'Введите поисковый запрос для запуска симулятора.',
+  deviceNote:'Открывается чистый деперсонализированный URL (pws=0, UULE). Для мобильного UA используйте DevTools Device Toolbar.',
   reading:'Чтение DOM активной вкладки…',
   sidePanelEmpty:'Откройте страницу и нажмите на иконку Reproleaf или «Обновить» для анализа вкладки.',
   sidePanelOpened:'Боковая панель открыта.',
@@ -79,9 +113,43 @@ export const extCopy={
    schema:'Schema',
    social:'Social',
    geo:'AI & GEO',
-   serp:'SERP'
+   serp:'SERP',
+   saved:'Saved URLs',
+   searchTools:'Search tools'
   },
   langLabel:'RU',
+  saveUrlBtn:'+ Save URL',
+  savedUrlBtn:'Saved',
+  copyUrlsBtn:'Copy URLs',
+  clearAllBtn:'Clear all',
+  savedEmpty:'No saved URLs yet. Click "+ Save URL" on any page to bookmark it for comparison.',
+  savedAdded:'Page saved to Saved URLs.',
+  savedCleared:'Saved URLs cleared.',
+  urlsCopied:'Saved URLs copied to clipboard.',
+  searchSettingsTitle:'Search settings',
+  positionNumbersLabel:'Position numbers',
+  applySerpBtn:'Apply to SERP',
+  clearSerpBtn:'Clear SERP',
+  exportSerpCsvBtn:'Export SERP CSV',
+  localSimTitle:'Local search simulator',
+  resetBtn:'Reset',
+  queryLabel:'Query',
+  queryPlaceholder:'Enter search query…',
+  locationLabel:'Location',
+  customLocationPlaceholder:'e.g. Austin,Texas,United States',
+  domainLabel:'Domain',
+  languageLabel:'Language',
+  deviceLabel:'Device',
+  searchBtn:'Search',
+  copyUrlBtn:'Copy URL',
+  highlightResultsTitle:'Highlight results',
+  highlightPlaceholder:'One domain or path per line (e.g. evolkov.tech)',
+  serpOverlayDone:'SERP overlay applied:',
+  serpOverlayNotSerp:'Open a Google Search results page to apply position badges and domain highlights.',
+  serpOverlayCleared:'SERP overlay cleared.',
+  urlCopied:'Simulated search URL copied to clipboard.',
+  enterQueryMsg:'Enter a search query before running the simulator.',
+  deviceNote:'Opens a clean depersonalized URL (pws=0, UULE). Pair with DevTools Device Toolbar for mobile UA emulation.',
   reading:'Reading active tab DOM…',
   sidePanelEmpty:'Navigate to any page and click the Reproleaf toolbar icon or Refresh to inspect.',
   sidePanelOpened:'Side panel opened.',
@@ -961,4 +1029,190 @@ export function buildSerpBriefFromSnapshot(snapshot,locale='ru'){
   serpGapInput,
   markdownBrief:md.join('\n')+'\n'
  };
+}
+
+export const LOCAL_SEARCH_LOCATIONS=[
+ {id:'default',label:'Default',canonical:'',gl:''},
+ {id:'us-nyc',label:'New York, US',canonical:'New York,New York,United States',gl:'us'},
+ {id:'us-la',label:'Los Angeles, US',canonical:'Los Angeles,California,United States',gl:'us'},
+ {id:'uk-lon',label:'London, UK',canonical:'London,England,United Kingdom',gl:'gb'},
+ {id:'de-ber',label:'Berlin, DE',canonical:'Berlin,Germany',gl:'de'},
+ {id:'fr-par',label:'Paris, FR',canonical:'Paris,Ile-de-France,France',gl:'fr'},
+ {id:'es-mad',label:'Madrid, ES',canonical:'Madrid,Community of Madrid,Spain',gl:'es'},
+ {id:'pl-waw',label:'Warsaw, PL',canonical:'Warsaw,Masovian Voivodeship,Poland',gl:'pl'},
+ {id:'ua-iev',label:'Kyiv, UA',canonical:'Kyiv,Kyiv city,Ukraine',gl:'ua'},
+ {id:'ru-mow',label:'Moscow, RU',canonical:'Moscow,Russia',gl:'ru'},
+ {id:'ca-tor',label:'Toronto, CA',canonical:'Toronto,Ontario,Canada',gl:'ca'},
+ {id:'au-syd',label:'Sydney, AU',canonical:'Sydney,New South Wales,Australia',gl:'au'},
+ {id:'nl-ams',label:'Amsterdam, NL',canonical:'Amsterdam,North Holland,Netherlands',gl:'nl'},
+ {id:'jp-tyo',label:'Tokyo, JP',canonical:'Tokyo,Japan',gl:'jp'},
+ {id:'ae-dxb',label:'Dubai, AE',canonical:'Dubai,United Arab Emirates',gl:'ae'},
+ {id:'us-sf',label:'San Francisco, US',canonical:'San Francisco,California,United States',gl:'us'}
+];
+
+export const LOCAL_SEARCH_DOMAINS=[
+ 'google.com',
+ 'google.co.uk',
+ 'google.de',
+ 'google.fr',
+ 'google.es',
+ 'google.it',
+ 'google.nl',
+ 'google.pl',
+ 'google.com.ua',
+ 'google.ru',
+ 'google.ca',
+ 'google.com.au',
+ 'google.co.jp',
+ 'google.ae',
+ 'google.com.br'
+];
+
+export const LOCAL_SEARCH_LANGUAGES=[
+ {code:'',label:'Default'},
+ {code:'en',label:'English (en)'},
+ {code:'ru',label:'Russian (ru)'},
+ {code:'de',label:'German (de)'},
+ {code:'fr',label:'French (fr)'},
+ {code:'es',label:'Spanish (es)'},
+ {code:'uk',label:'Ukrainian (uk)'},
+ {code:'pl',label:'Polish (pl)'},
+ {code:'nl',label:'Dutch (nl)'},
+ {code:'it',label:'Italian (it)'},
+ {code:'pt',label:'Portuguese (pt)'},
+ {code:'ja',label:'Japanese (ja)'},
+ {code:'ar',label:'Arabic (ar)'}
+];
+
+const LOCAL_SEARCH_DOMAIN_SET=new Set(LOCAL_SEARCH_DOMAINS);
+const LOCAL_SEARCH_LANG_SET=new Set(LOCAL_SEARCH_LANGUAGES.map(l=>l.code).filter(Boolean));
+const LOCAL_SEARCH_DEVICES=new Set(['desktop','android','ipad','iphone']);
+
+export function encodeGoogleUule(canonicalName){
+ const trimmed=String(canonicalName||'').trim();
+ if(!trimmed)return '';
+ const bytes=new TextEncoder().encode(trimmed);
+ if(bytes.length===0||bytes.length>127)return '';
+ const payload=new Uint8Array(6+bytes.length);
+ payload[0]=0x08;
+ payload[1]=0x02;
+ payload[2]=0x10;
+ payload[3]=0x20;
+ payload[4]=0x22;
+ payload[5]=bytes.length;
+ payload.set(bytes,6);
+ let bin='';
+ for(const byte of payload)bin+=String.fromCharCode(byte);
+ return `w+${btoa(bin).replace(/=+$/,'')}`;
+}
+
+export function buildLocalSearchUrl({
+ query='',
+ locationId='default',
+ customLocation='',
+ domain='google.com',
+ language='',
+ device='desktop'
+}={}){
+ const trimmedQuery=String(query||'').replace(/\s+/g,' ').trim();
+ const safeDomain=LOCAL_SEARCH_DOMAIN_SET.has(domain)?domain:'google.com';
+ const safeDevice=LOCAL_SEARCH_DEVICES.has(device)?device:'desktop';
+ const safeLang=LOCAL_SEARCH_LANG_SET.has(language)?language:'';
+ const preset=LOCAL_SEARCH_LOCATIONS.find(loc=>loc.id===locationId)||LOCAL_SEARCH_LOCATIONS[0];
+ const canonical=locationId==='custom'
+  ?String(customLocation||'').replace(/\s+/g,' ').trim()
+  :preset.canonical;
+ const gl=locationId==='custom'?'':preset.gl;
+ const uule=canonical?encodeGoogleUule(canonical):'';
+
+ const params=new URLSearchParams();
+ if(trimmedQuery)params.set('q',trimmedQuery);
+ params.set('pws','0');
+ params.set('ie','UTF-8');
+ if(gl)params.set('gl',gl);
+ if(safeLang)params.set('hl',safeLang);
+ if(uule)params.set('uule',uule);
+ const previewUrl=`https://www.${safeDomain}/search?${params.toString()}`;
+
+ return {
+  url:trimmedQuery?previewUrl:'',
+  previewUrl,
+  domain:safeDomain,
+  device:safeDevice,
+  gl,
+  hl:safeLang,
+  canonical,
+  uule
+ };
+}
+
+export function parseHighlightPatterns(rawText){
+ const seen=new Set();
+ const out=[];
+ for(const chunk of String(rawText||'').split(/[\r\n,]+/)){
+  const cleaned=chunk
+   .trim()
+   .toLowerCase()
+   .replace(/^https?:\/\//,'')
+   .replace(/^www\./,'')
+   .replace(/\/+$/,'');
+  if(cleaned.length<2||seen.has(cleaned))continue;
+  seen.add(cleaned);
+  out.push(cleaned);
+  if(out.length>=50)break;
+ }
+ return out;
+}
+
+export function buildSavedUrlEntry(snapshot,model){
+ const u=safeHttpUrl(snapshot?.url);
+ if(!u)return null;
+ return {
+  url:u.href,
+  host:u.hostname.replace(/^www\./,''),
+  title:String(model?.overview?.title||snapshot?.title||'').replace(/\s+/g,' ').trim().slice(0,220),
+  indexability:String(model?.overview?.indexability||'unknown'),
+  wordCount:Number(model?.overview?.wordCount??snapshot?.wordCount??0)||0,
+  geoScore:Number(model?.geo?.readyScore??0)||0,
+  lcpMs:model?.overview?.cwv?.lcpMs??null,
+  issueCount:Array.isArray(model?.overview?.evaluation?.findings)?model.overview.evaluation.findings.length:0,
+  savedAt:new Date().toISOString()
+ };
+}
+
+export function exportSavedUrlsCsv(entries){
+ const header=['URL','Host','Title','Indexability','Words','AI_GEO_Score','LCP_ms','Findings','Saved_At'];
+ const rows=(Array.isArray(entries)?entries:[]).map(e=>[
+  e?.url||'',
+  e?.host||'',
+  e?.title||'',
+  e?.indexability||'',
+  e?.wordCount??0,
+  e?.geoScore??0,
+  e?.lcpMs??'',
+  e?.issueCount??0,
+  e?.savedAt||''
+ ]);
+ return [header,...rows].map(r=>r.map(safeCsvCell).join(',')).join('\n')+'\n';
+}
+
+export function exportSerpResultsCsv(results,highlightPatterns=[]){
+ const patterns=Array.isArray(highlightPatterns)
+  ?parseHighlightPatterns(highlightPatterns.join('\n'))
+  :parseHighlightPatterns(highlightPatterns);
+ const header=['Position','Domain','Title','URL','Highlighted'];
+ const rows=(Array.isArray(results)?results:[]).map((r,idx)=>{
+  const u=safeHttpUrl(r?.url);
+  const host=String(r?.domain||(u?u.hostname.replace(/^www\./,''):'')).toLowerCase();
+  const pathTarget=u?(u.hostname.replace(/^www\./,'')+u.pathname).toLowerCase():host;
+  const matched=patterns.length>0&&patterns.some(p=>pathTarget.includes(p));
+  return [
+   r?.position??(idx+1),
+   host,
+   r?.title||'',
+   r?.url||'',
+   matched?'yes':'no'
+  ];
+ });
+ return [header,...rows].map(r=>r.map(safeCsvCell).join(',')).join('\n')+'\n';
 }

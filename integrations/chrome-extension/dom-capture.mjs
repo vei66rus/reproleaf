@@ -610,3 +610,100 @@ export async function checkSameOriginLinks(urls){
  await Promise.all(pool);
  return {checkedCount:results.length,results};
 }
+
+export function applySerpOverlay(options={}){
+ for(const badge of document.querySelectorAll('[data-reproleaf-serp-badge="1"]')){
+  badge.remove();
+ }
+ for(const card of document.querySelectorAll('[data-reproleaf-serp-hl="1"]')){
+  card.style.backgroundColor=card.dataset.reproleafPrevBg||'';
+  card.style.outline=card.dataset.reproleafPrevOutline||'';
+  card.style.outlineOffset=card.dataset.reproleafPrevOffset||'';
+  card.style.borderRadius=card.dataset.reproleafPrevRadius||'';
+  delete card.dataset.reproleafSerpHl;
+  delete card.dataset.reproleafPrevBg;
+  delete card.dataset.reproleafPrevOutline;
+  delete card.dataset.reproleafPrevOffset;
+  delete card.dataset.reproleafPrevRadius;
+ }
+
+ if(options?.clear){
+  return {isSerp:true,rankCount:0,matchCount:0,matchedPositions:[],cleared:true};
+ }
+
+ const isGoogleHost=/(^|\.)google\.[a-z.]+$/i.test(location.hostname);
+ const isSearchPath=/^\/search\b/i.test(location.pathname);
+ if(!isGoogleHost||!isSearchPath){
+  return {isSerp:false,rankCount:0,matchCount:0,matchedPositions:[]};
+ }
+
+ const showPositions=options?.showPositions!==false;
+ const highlightEnabled=Boolean(options?.highlightEnabled);
+ const patterns=(Array.isArray(options?.highlightPatterns)?options.highlightPatterns:[])
+  .map(p=>String(p||'').trim().toLowerCase())
+  .filter(Boolean);
+
+ const seen=new Set();
+ const matchedPositions=[];
+ let rankCount=0;
+
+ for(const h3 of document.querySelectorAll('#search a[href] h3, #rso a[href] h3')){
+  const a=h3.closest('a[href]');
+  if(!a)continue;
+  if(a.closest('[data-q], [jsname="yEVEwb"], g-accordion-expander'))continue;
+  let u;
+  try{
+   u=new URL(a.href,location.href);
+  }catch{
+   continue;
+  }
+  if(u.protocol!=='http:'&&u.protocol!=='https:')continue;
+  if(u.hostname===location.hostname||/^(?:www|accounts|policies|myaccount|ogs|consent)\.google\.[a-z.]+$/i.test(u.hostname)||u.hostname==='webcache.googleusercontent.com')continue;
+  const dedupeKey=`${u.origin}${u.pathname}${u.search}`;
+  if(seen.has(dedupeKey))continue;
+  seen.add(dedupeKey);
+
+  rankCount+=1;
+  const pos=rankCount;
+  const target=`${u.hostname.replace(/^www\./,'')}${u.pathname}`.toLowerCase();
+  const isMatch=highlightEnabled&&patterns.length>0&&patterns.some(p=>target.includes(p));
+
+  if(showPositions){
+   const badge=document.createElement('span');
+   badge.dataset.reproleafSerpBadge='1';
+   badge.textContent=`#${pos}`;
+   badge.style.cssText='display:inline-block;margin-right:6px;padding:1px 5px;border-radius:3px;border:1px solid #d1d5db;background:#eff1f4;color:#111111;font:600 11px/1.3 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;vertical-align:middle;';
+   h3.insertBefore(badge,h3.firstChild);
+  }
+
+  if(isMatch){
+   const card=a.closest('div.MjjYud, div.g, div[data-hveid]')||a.parentElement;
+   if(card&&card.dataset.reproleafSerpHl!=='1'){
+    card.dataset.reproleafSerpHl='1';
+    card.dataset.reproleafPrevBg=card.style.backgroundColor||'';
+    card.dataset.reproleafPrevOutline=card.style.outline||'';
+    card.dataset.reproleafPrevOffset=card.style.outlineOffset||'';
+    card.dataset.reproleafPrevRadius=card.style.borderRadius||'';
+    card.style.backgroundColor='#eef4ff';
+    card.style.outline='1px solid #014cd9';
+    card.style.outlineOffset='4px';
+    card.style.borderRadius='3px';
+   }
+   const matchTag=document.createElement('span');
+   matchTag.dataset.reproleafSerpBadge='1';
+   matchTag.textContent='MATCH';
+   matchTag.style.cssText='display:inline-block;margin-left:6px;padding:1px 5px;border-radius:3px;background:#014cd9;color:#ffffff;font:600 10px/1.3 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;vertical-align:middle;';
+   h3.appendChild(matchTag);
+   matchedPositions.push(pos);
+  }
+
+  if(rankCount>=100)break;
+ }
+
+ return {
+  isSerp:true,
+  rankCount,
+  matchCount:matchedPositions.length,
+  matchedPositions
+ };
+}
