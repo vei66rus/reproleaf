@@ -1,4 +1,4 @@
-import pilotDataset from '../../../benchmarks/pilot-dataset.json' with {type:'json'};
+import pilotDataset from '../../../benchmarks/ai-geo-benchmark-2026.json' with {type:'json'};
 import {el,createToolFrame,renderMetrics,emitToolEvent,downloadText,copyText} from '../tool-shell.mjs';
 import {validateBenchmarkDataset,benchmarkCommand} from '../../benchmark-dataset.mjs';
 import {csvCell} from '../../csv-export.mjs';
@@ -6,9 +6,9 @@ import {csvCell} from '../../csv-export.mjs';
 const copy={
  ru:{
   title:'Сравнение наблюдений бенчмарка сайтов',
-  subtitle:'Снимок 24 доменов или ваш JSON из CLI. Проверка SHA-256 подтверждает целостность summary/results, но не подлинность, свежесть или цитируемость измерений.',
+  subtitle:'Снимок 100 доменов или ваш JSON из CLI. Проверка SHA-256 подтверждает целостность summary/results, но не подлинность, свежесть или цитируемость измерений.',
   modeLabel:'GEO Leaderboard',
-  exampleBtn:'Загрузить пилот (24 домена)',
+  exampleBtn:'Загрузить снимок (100 доменов)',
   jsonLabel:'JSON датасета Reproleaf Benchmark ({ sha256, summary, results })',
   runBtn:'Построить таблицу',
   jsonBtn:'Скачать JSON',
@@ -40,9 +40,9 @@ const copy={
  },
  en:{
   title:'Compare supplied site benchmark observations',
-  subtitle:'A 24-origin snapshot or your CLI JSON. SHA-256 checks summary/results integrity, not measurement authenticity, freshness or AI citations.',
+  subtitle:'A 100-origin snapshot or your CLI JSON. SHA-256 checks summary/results integrity, not measurement authenticity, freshness or AI citations.',
   modeLabel:'GEO Leaderboard',
-  exampleBtn:'Load pilot snapshot (24 origins)',
+  exampleBtn:'Load 2026 snapshot (100 origins)',
   jsonLabel:'Reproleaf Benchmark JSON ({ sha256, summary, results })',
   runBtn:'Render leaderboard',
   jsonBtn:'Download JSON',

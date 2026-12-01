@@ -45,6 +45,7 @@
     "skills/",
     "server.json",
     "benchmarks/pilot-dataset.json",
+    "benchmarks/ai-geo-benchmark-2026.json",
     "LICENSE",
     "README.md"
   ],
